@@ -17,6 +17,9 @@
  *   A             auto iterations on/off
  *   R             reset view       S   save PNG      H  help
  *   Q             quit (Esc quits too when there is no box)
+ *
+ * --demo [file.csv]  walk through fixed views without user input, time
+ *                    every stage of each frame, write a CSV, then quit.
  */
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -39,6 +42,7 @@ typedef struct {
     float   *iters;
     uint8_t *rgb;
     double   last_ms;
+    double   color_ms, upload_ms, draw_ms, present_ms;  /* frame stages */
 } App;
 
 /* What a mouse drag is doing to the zoom box. */
@@ -236,9 +240,32 @@ static void zoom_to_box(App *a, const SDL_FRect *r)
 int main(int argc, char **argv)
 {
     int W = 800, H = 600;
+    int demo = 0;
+    const char *demo_csv = "results/frame_stages.csv";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--size") && i + 1 < argc)
             sscanf(argv[++i], "%dx%d", &W, &H);
+        else if (!strcmp(argv[i], "--demo")) {
+            demo = 1;
+            if (i + 1 < argc && argv[i + 1][0] != '-') demo_csv = argv[++i];
+        }
+    }
+    /* fixed views for --demo: centre x, centre y, width of the view */
+    static const double demo_views[][3] = {
+        { -0.75,               0.0,               3.5    },
+        { -0.743643887037151,  0.131825904205330, 0.01   },
+        { -0.7453,             0.1127,            0.0065 },
+        { -0.16070135,         1.0375665,         0.012  },
+        { -0.7436438870371587, 0.1318259042053120, 2e-11 },
+    };
+    const int n_demo = (int)(sizeof demo_views / sizeof demo_views[0]);
+    int demo_i = 0;
+    FILE *demo_out = NULL;
+    if (demo) {
+        demo_out = fopen(demo_csv, "w");
+        if (demo_out)
+            fprintf(demo_out, "variant,view,width,height,maxiter,compute_ms,"
+                              "color_ms,upload_ms,draw_ms,present_ms\n");
     }
     const float aspect = (float)W / H;
 
@@ -274,20 +301,49 @@ int main(int argc, char **argv)
     int shot = 0;
 
     while (running) {
+        if (demo && need_compute) {
+            const double *d = demo_views[demo_i];
+            a.view.cx = d[0]; a.view.cy = d[1]; a.view.scale = d[2] / W;
+        }
+        int new_frame = need_compute || need_color;
+        double t0, t1;
         if (need_compute) { recompute(&a); need_color = 1; }
         if (need_color) {
+            t0 = now_sec();
             recolor(&a);
+            t1 = now_sec(); a.color_ms = (t1 - t0) * 1e3;
             SDL_UpdateTexture(tex, NULL, a.rgb, W * 3);
+            a.upload_ms = (now_sec() - t1) * 1e3;
             update_title(win, &a);
         }
         need_compute = need_color = 0;
 
+        t0 = now_sec();
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
         if (box.shown) draw_box(ren, &box, W, H);
-        SDL_RenderPresent(ren);
+        t1 = now_sec();
+        SDL_RenderPresent(ren);   /* includes waiting for the display (vsync) */
+        if (new_frame) {
+            a.draw_ms = (t1 - t0) * 1e3;
+            a.present_ms = (now_sec() - t1) * 1e3;
+            printf("  stages: compute %.2f ms | colour %.2f ms | upload %.2f ms"
+                   " | draw %.2f ms | present %.2f ms\n", a.last_ms,
+                   a.color_ms, a.upload_ms, a.draw_ms, a.present_ms);
+        }
 
         SDL_Event e;
+        if (demo) {
+            if (new_frame && demo_out)
+                fprintf(demo_out, "%s,%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f\n",
+                        mandel_variant, demo_i, W, H, a.view.maxiter, a.last_ms,
+                        a.color_ms, a.upload_ms, a.draw_ms, a.present_ms);
+            while (SDL_PollEvent(&e))
+                if (e.type == SDL_EVENT_QUIT) running = 0;
+            if (++demo_i >= n_demo) running = 0;
+            need_compute = 1;
+            continue;
+        }
         if (!SDL_WaitEvent(&e)) continue;
         do {
             SDL_ConvertEventToRenderCoordinates(ren, &e);
@@ -408,6 +464,7 @@ int main(int argc, char **argv)
         } while (SDL_PollEvent(&e));
     }
 
+    if (demo_out) { fclose(demo_out); printf("wrote %s\n", demo_csv); }
     for (int i = 0; i < SDL_SYSTEM_CURSOR_COUNT; i++)
         if (cursors[i]) SDL_DestroyCursor(cursors[i]);
     free(a.iters); free(a.rgb);

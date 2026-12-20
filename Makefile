@@ -4,6 +4,7 @@
 #   make run             open the viewer (baseline variant)
 #   make run V=v0_O3     open the viewer for another variant
 #   make bench           benchmark every variant -> results/bench.csv
+#   make profile         profile every variant -> results/profile/
 #
 # Add a variant: put src/compute_<x>.c in place, then add a line
 #   VARIANTS += name
@@ -12,7 +13,7 @@
 
 CC      := clang
 BREW    := $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
-CFLAGS  := -std=c17 -Wall -Wextra -I src -I $(BREW)/include
+CFLAGS  := -std=c17 -g -Wall -Wextra -I src -I $(BREW)/include
 FRONT_OPT := -O2
 LDLIBS  := -lm
 SDL_LIBS := -L$(BREW)/lib -Wl,-rpath,$(BREW)/lib -lSDL3
@@ -33,7 +34,7 @@ FLAGS_v0_O3    = -O3 -mcpu=apple-m4
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive
 
-all: $(foreach v,$(VARIANTS),bin/viewer_$(v) bin/bench_$(v) bin/render_$(v))
+all: $(foreach v,$(VARIANTS),bin/viewer_$(v) bin/bench_$(v) bin/render_$(v) bin/profile_$(v))
 
 build bin results:
 	mkdir -p $@
@@ -50,6 +51,9 @@ bin/bench_$(1): build/bench.o build/compute_$(1).o $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
 bin/render_$(1): build/render.o build/compute_$(1).o $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
+bin/profile_$(1): build/profile.o build/compute_$(1).o $$(COMMON_OBJ) | bin
+	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
+	dsymutil $$@
 endef
 $(foreach v,$(VARIANTS),$(eval $(call VARIANT_RULES,$(v))))
 
@@ -59,7 +63,10 @@ run: bin/viewer_$(V)
 bench: all | results
 	@for v in $(VARIANTS); do ./bin/bench_$$v $(BENCH_ARGS); echo; done
 
+profile: all | results
+	python3 tools/profile.py $(VARIANTS)
+
 clean:
 	rm -rf build bin
 
-.PHONY: all run bench clean
+.PHONY: all run bench profile clean

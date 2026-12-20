@@ -53,6 +53,18 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v0_naive` | escape-time loop, double, 1 thread, `-O0` (baseline) |
 | `v0_O3` | same source, `-O3 -mcpu=apple-m4` |
 
+## Profiling
+
+```bash
+make profile    # -> results/profile/report.html
+```
+
+`tools/profile.py` runs, for every variant, `viewer --demo` (times each stage of a
+frame on fixed views, no user input) and `profile` (a built-in sampling profiler that
+records which instruction of `mandel_compute` is running, plus per-pixel cost maps),
+maps the samples to source lines and instructions with `objdump`, and writes a
+self-contained HTML report.
+
 ## Benchmark
 
 `bench` times only `mandel_compute` (median of `--runs`) on three fixed views:
