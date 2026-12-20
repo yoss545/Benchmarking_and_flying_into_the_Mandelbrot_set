@@ -52,6 +52,8 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 |---|---|
 | `v0_naive` | escape-time loop, double, 1 thread, `-O0` (baseline) |
 | `v0_O3` | same source, `-O3 -mcpu=apple-m4` |
+| `v1_bulb` | step 1: skip pixels in the main cardioid and period-2 bulb, `-O0` |
+| `v1_bulb_O3` | step 1 with `-O3 -mcpu=apple-m4` |
 
 ## Profiling
 
@@ -78,3 +80,9 @@ First results, Apple M4, 800x600:
 |---|---|---|---|---|
 | v0_naive | 379 | 442 | 5640 | 0.22 |
 | v0_O3 | 140 | 165 | 2169 | 0.58 |
+| v1_bulb | 57 | 503 | 6748 | (fewer iterations) |
+| v1_bulb_O3 | 18 | 165 | 2185 | (fewer iterations) |
+
+Step 1 makes the full view 7.7x faster at -O3 and leaves views without big black
+regions unchanged. At -O0 the v1 loop is ~15% slower there although its
+instructions are identical (code placement); at -O3 there is no difference.

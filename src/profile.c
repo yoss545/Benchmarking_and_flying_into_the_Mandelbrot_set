@@ -70,6 +70,13 @@ static int iterations(double x0, double y0, int maxiter)
     return n;
 }
 
+/* Variants that skip pixels define a strong mandel_skip_pixel(). */
+__attribute__((weak)) int mandel_skip_pixel(double x, double y)
+{
+    (void)x; (void)y;
+    return 0;
+}
+
 /* "inferno"-like heat ramp for the cost map */
 static void heat(double t, uint8_t *o)
 {
@@ -116,7 +123,7 @@ int main(int argc, char **argv)
     FILE *fv = fopen(path, "w");
     if (!fv) { perror(path); return 1; }
     fprintf(fv, "variant,view,width,height,maxiter,compute_ms,total_iter,"
-                "inside_pixels,inside_iter_share,samples\n");
+                "inside_pixels,inside_iter_share,samples,skipped_pixels\n");
 
     /* instruction histogram, per view: offset into the symbol that
      * contains each sampled program counter (mostly mandel_compute)  */
@@ -136,11 +143,17 @@ int main(int argc, char **argv)
         double ms = (now_sec() - t0) * 1e3 / runs;   /* per frame */
         timer_off();
 
-        /* cost map: iterations per pixel (log scale, normalised to maxiter) */
-        double total = 0, inside_it = 0; long inside_px = 0;
+        /* cost map: iterations this variant really runs per pixel
+         * (log scale, normalised to maxiter); skipped pixels cost 0      */
+        double total = 0, inside_it = 0; long inside_px = 0, skipped = 0;
         for (int py = 0; py < h; py++)
             for (int px = 0; px < w; px++) {
-                int n = iterations(view_re(&v, px), view_im(&v, py), v.maxiter);
+                double re = view_re(&v, px), im = view_im(&v, py);
+                if (mandel_skip_pixel(re, im)) {
+                    cnt[py * w + px] = 0; skipped++; inside_px++;
+                    continue;
+                }
+                int n = iterations(re, im, v.maxiter);
                 cnt[py * w + px] = n;
                 total += n;
                 if (n >= v.maxiter) { inside_px++; inside_it += n; }
@@ -150,9 +163,9 @@ int main(int argc, char **argv)
         snprintf(path, sizeof path, "%s_%s_cost_%s.png", out, mandel_variant, views[vi].name);
         save_png(path, rgb, w, h);
 
-        fprintf(fv, "%s,%s,%d,%d,%d,%.3f,%.0f,%ld,%.4f,%zu\n", mandel_variant,
+        fprintf(fv, "%s,%s,%d,%d,%d,%.3f,%.0f,%ld,%.4f,%zu,%ld\n", mandel_variant,
                 views[vi].name, w, h, v.maxiter, ms, total, inside_px,
-                inside_it / total, nsamples - s0);
+                total > 0 ? inside_it / total : 0.0, nsamples - s0, skipped);
         printf("%-9s %8.1f ms  %6zu samples  inside pixels %5.1f%%  take %5.1f%% of iterations\n",
                views[vi].name, ms, nsamples - s0, 100.0 * inside_px / (w * h),
                100.0 * inside_it / total);
