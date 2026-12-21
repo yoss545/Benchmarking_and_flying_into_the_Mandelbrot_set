@@ -44,11 +44,6 @@ static inline double view_re(const View *v, double px) {
 static inline double view_im(const View *v, double py) {
     return v->cy - (py - v->h * 0.5 + 0.5) * v->scale;
 }
-/* Optional: a variant that skips some pixels without iterating defines
- * this (returns 1 for a skipped point). The profiler uses it to count
- * the iterations the variant really runs; a weak default returns 0.   */
-int mandel_skip_pixel(double x, double y);
-
 /* Default view: the whole set, x from -2.5 to 1.0. */
 void view_default(View *v, int w, int h);
 /* Iteration limit that grows with zoom depth. */

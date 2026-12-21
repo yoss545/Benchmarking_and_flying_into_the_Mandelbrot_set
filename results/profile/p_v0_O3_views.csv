@@ -1,4 +1,4 @@
-variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples,skipped_pixels
-v0_O3,full,800,600,1000,146.715,82421362,78934,0.9577,491,0
-v0_O3,seahorse,800,600,2000,172.045,95065562,12864,0.2706,504,0
-v0_O3,deep,800,600,6000,2304.467,1224755387,2954,0.0145,8671,0
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v0_O3,full,800,600,1000,145.619,82421362,78934,0.9577,395
+v0_O3,seahorse,800,600,2000,165.253,95065562,12864,0.2706,368
+v0_O3,deep,800,600,6000,2203.742,1224755387,2954,0.0145,5268

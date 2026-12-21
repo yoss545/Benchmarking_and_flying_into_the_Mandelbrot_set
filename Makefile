@@ -30,16 +30,6 @@ VARIANTS   += v0_O3
 SRC_v0_O3      = src/compute_v0_naive.c
 FLAGS_v0_O3    = -O3 -mcpu=apple-m4
 
-# v1_bulb : step 1, skip the main cardioid and period-2 bulb (still -O0)
-VARIANTS   += v1_bulb
-SRC_v1_bulb    = src/compute_v1_bulb.c
-FLAGS_v1_bulb  = -O0
-
-# v1_bulb_O3 : step 1 with the existing -O3 build, for comparison with v0_O3
-VARIANTS   += v1_bulb_O3
-SRC_v1_bulb_O3   = src/compute_v1_bulb.c
-FLAGS_v1_bulb_O3 = -O3 -mcpu=apple-m4
-
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive

@@ -1,4 +1,0 @@
-variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples,skipped_pixels
-v1_bulb,full,800,600,1000,59.410,10641362,78934,0.6723,169,71780
-v1_bulb,seahorse,800,600,2000,548.279,95065562,12864,0.2706,2524,0
-v1_bulb,deep,800,600,6000,7065.726,1224755387,2954,0.0145,20041,0

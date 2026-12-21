@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Profile every compute variant and write an HTML report.
 
-    python3 tools/profile.py v0_naive v0_O3 v1_bulb v1_bulb_O3   (or: make profile)
+    python3 tools/profile.py v0_naive v0_O3   (or: make profile)
 
 For each variant it
   1. runs bin/viewer_<v> --demo: times every stage of a frame
@@ -11,6 +11,10 @@ For each variant it
   3. maps the samples to source lines and instructions with objdump,
 and writes results/profile/report.html (self-contained, open in a browser).
 The first variant is the reference for speed-ups.
+
+    python3 tools/profile.py --report-only v0_naive v0_O3
+rebuilds the report from the CSV files already in results/profile
+(no new measurements, e.g. when the Mac runs on battery).
 """
 import base64
 import csv
@@ -31,7 +35,6 @@ STAGES = [("compute_ms", "compute", "#d1495b"), ("color_ms", "colouring", "#edae
           ("upload_ms", "texture upload", "#00798c"), ("draw_ms", "draw", "#30638e"),
           ("present_ms", "present", "#8d99ae")]
 CATS = [("loop", "iteration loop  z = z² + c, escape test", "#d1495b"),
-        ("skip", "cardioid / bulb test", "#6a4c93"),
         ("smooth", "smooth colouring  log, log2", "#edae49"),
         ("pixel", "pixel → complex coordinate", "#00798c"),
         ("book", "loop counters, result store", "#30638e"),
@@ -39,8 +42,6 @@ CATS = [("loop", "iteration loop  z = z² + c, escape test", "#d1495b"),
 VARIANT_NOTES = {
     "v0_naive": "baseline, -O0",
     "v0_O3": "baseline, -O3",
-    "v1_bulb": "step 1: skip cardioid + bulb, -O0",
-    "v1_bulb_O3": "step 1: skip cardioid + bulb, -O3",
 }
 
 
@@ -80,14 +81,7 @@ def line_categories(lines):
         return len(lines) - 1
 
     for i, ln in enumerate(lines):
-        if re.match(r"int mandel_skip_pixel\(", ln):
-            j = i + 1 if "{" not in ln else i
-            end = block(j)
-            for k in range(i, end + 1):
-                cat[k + 1] = "skip"
-        elif "mandel_skip_pixel(" in ln:
-            cat[i + 1] = "skip"
-        elif re.search(r"\bwhile \(", ln) and (i + 1) not in cat:
+        if re.search(r"\bwhile \(", ln) and (i + 1) not in cat:
             end = block(i)
             for k in range(i, end + 1):
                 cat.setdefault(k + 1, "loop")
@@ -136,7 +130,7 @@ def pct(a, b):
     return 100.0 * a / b if b else 0.0
 
 
-def main(variants):
+def main(variants, measure=True):
     os.makedirs(OUT, exist_ok=True)
     srcmap = variant_sources()
     data = {}
@@ -146,8 +140,9 @@ def main(variants):
         lcat = line_categories(src_lines)
         first = {c: min([l for l, k in lcat.items() if k == c] or [0]) for c in ("smooth", "pixel")}
 
-        run([f"bin/viewer_{v}", "--demo", f"results/profile/frames_{v}.csv"])
-        run([f"bin/profile_{v}", "--out", "results/profile/p", "--runs", "5"])
+        if measure:
+            run([f"bin/viewer_{v}", "--demo", f"results/profile/frames_{v}.csv"])
+            run([f"bin/profile_{v}", "--out", "results/profile/p", "--runs", "5"])
         frames = read_csv(os.path.join(OUT, f"frames_{v}.csv"))
         views = read_csv(os.path.join(OUT, f"p_{v}_views.csv"))
         pcs = read_csv(os.path.join(OUT, f"p_{v}_pcs.csv"))
@@ -170,9 +165,6 @@ def main(variants):
                     per_line[first["pixel"]] += n
                 else:
                     cat = "book"
-            elif sym == "mandel_skip_pixel":
-                cat = "skip"
-                per_line[min(l for l, k in lcat.items() if k == "skip")] += n
             elif sym in ("log", "log2") or "DYLD-STUB" in sym:
                 cat = "smooth"
                 per_line[first["smooth"]] += n
@@ -186,7 +178,7 @@ def main(variants):
         data[v] = dict(frames=frames, views={r["view"]: r for r in views}, insns=insns,
                        per_insn=per_insn, per_line=per_line, per_cat=per_cat,
                        src_file=src_file, src_lines=src_lines, lcat=lcat)
-    write_report(variants, data)
+    write_report(variants, data, measure)
 
 
 def img_tag(path, alt):
@@ -236,7 +228,7 @@ def git_version():
         return "unknown"
 
 
-def write_report(variants, data):
+def write_report(variants, data, measure=True):
     ref = variants[0]
     views = list(data[ref]["views"].keys())
     S = [f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
@@ -244,7 +236,7 @@ def write_report(variants, data):
 <title>Mandelbrot profile</title><style>{CSS}</style></head><body><main>
 <h1>Where the Mandelbrot time goes</h1>
 <p class="lead">Apple M4, 800×600, generated {datetime.date.today().isoformat()} from
-<code>{html.escape(git_version())}</code>. Setup code and waiting for user input are left out:
+<code>{html.escape(git_version())}</code>{"" if measure else " using measurements saved by an earlier run"}. Setup code and waiting for user input are left out:
 every number is from rendering frames. Variants:
 {", ".join(f"<b>{v}</b> ({VARIANT_NOTES.get(v, '')})" for v in variants)}.</p>"""]
 
@@ -259,19 +251,15 @@ every number is from rendering frames. Variants:
     S.append(f'<div class="card kpi"><b>≥ {comp_share:.1f}%</b><span>of every frame is spent '
              'computing the set, in every variant. Colouring, upload and display take a fixed 2–3 ms, '
              'which starts to matter once compute gets fast.</span></div>')
-    pairs = [(a, b) for a, b in (("v0_naive", "v1_bulb"), ("v0_O3", "v1_bulb_O3"))
-             if a in variants and b in variants]
-    for a, b in pairs:
-        S.append(f'<div class="card kpi"><b>{ms[(a, "full")] / ms[(b, "full")]:.1f}× faster</b>'
-                 f'<span>full view, {b} vs {a}: {ms[(a, "full")]:.0f} → {ms[(b, "full")]:.0f} ms '
-                 'by skipping the cardioid and bulb.</span></div>')
-    if pairs:
-        a, b = pairs[-1]
-        sa = 100 * float(data[a]["views"]["full"]["inside_iter_share"])
-        sb = 100 * float(data[b]["views"]["full"]["inside_iter_share"])
-        S.append(f'<div class="card kpi"><b>{sa:.0f}% → {sb:.0f}%</b><span>of the iterations in the '
-                 'full view still go to black pixels: the smaller bulbs are not covered by the test.'
+    best = min(variants, key=lambda v: ms[(v, "deep")])
+    if best != ref:
+        S.append(f'<div class="card kpi"><b>{ms[(ref, "deep")] / ms[(best, "deep")]:.1f}× faster</b>'
+                 f'<span>deep view, {best} vs {ref}: {ms[(ref, "deep")]:.0f} → {ms[(best, "deep")]:.0f} ms.'
                  '</span></div>')
+    v = best
+    S.append(f'<div class="card kpi"><b>{cyc[(v, "deep")]:.1f}</b><span>CPU cycles per iteration in '
+             f'{v} (deep view, at {CPU_GHZ} GHz). The core could finish several iterations per cycle.'
+             '</span></div>')
     S.append("</div>")
 
     # ---- 1. compute time per variant -------------------------------------------
@@ -322,7 +310,7 @@ every number is from rendering frames. Variants:
     S.append(legend(CATS))
     S.append('<div class="card"><table><tr><th>variant</th><th>view</th>'
              '<th style="width:45%">share of compute time</th><th class="num">loop</th>'
-             '<th class="num">bulb test</th><th class="num">samples</th></tr>')
+             '<th class="num">log/log2</th><th class="num">samples</th></tr>')
     for v in variants:
         for i, vw in enumerate(views + ["all"]):
             c = data[v]["per_cat"][vw]
@@ -331,7 +319,7 @@ every number is from rendering frames. Variants:
             S.append(f'<tr class="{"sep" if i == 0 else ""}"><td>{v if i == 0 else ""}</td>'
                      f'<td>{"all views" if vw == "all" else vw}</td><td>{hbar(parts, tot)}</td>'
                      f'<td class="num">{pct(c["loop"], tot):.1f}%</td>'
-                     f'<td class="num">{pct(c["skip"], tot):.2f}%</td><td class="num">{tot}</td></tr>')
+                     f'<td class="num">{pct(c["smooth"], tot):.1f}%</td><td class="num">{tot}</td></tr>')
     S.append("</table></div>")
 
     # source listings, one per source file
@@ -342,7 +330,7 @@ every number is from rendering frames. Variants:
     for src_file, vs in by_src.items():
         lines = data[vs[0]]["src_lines"]
         lcat = data[vs[0]]["lcat"]
-        lo = next(i for i, l in enumerate(lines) if "mandel_skip_pixel" in l or "void mandel_compute" in l)
+        lo = next(i for i, l in enumerate(lines) if "void mandel_compute" in l)
         tots = {v: sum(data[v]["per_line"].values()) for v in vs}
         S.append(f'<div class="card scroll"><h3>{src_file}</h3><table class="src"><tr><th>line</th>'
                  + "".join(f'<th class="num">{v}</th><th></th>' for v in vs) + "<th></th></tr>")
@@ -380,10 +368,9 @@ every number is from rendering frames. Variants:
 
     # ---- 4. where in the picture ------------------------------------------
     S.append("<h2>4. Where in the picture the work is</h2>")
-    S.append('<p class="muted">Iterations each pixel really runs, so this is a map of the cost '
-             '(log scale: dark = cheap, bright yellow = all maxiter iterations). Pixels skipped by '
-             'the bulb test cost nothing and turn dark.</p>')
-    show = [ref] + [b for _, b in pairs[:1]]
+    S.append('<p class="muted">Every iteration costs the same, so the iterations per pixel are a map '
+             'of the cost (log scale: dark = cheap, bright yellow = all maxiter iterations).</p>')
+    show = [ref]
     for vw in views:
         S.append(f'<h3>{vw} · maxiter {data[ref]["views"][vw]["maxiter"]}</h3><div class="maps">')
         for v in show:
@@ -391,15 +378,14 @@ every number is from rendering frames. Variants:
             px = int(r["width"]) * int(r["height"])
             S.append(f'<div class="card">{img_tag(os.path.join(OUT, f"p_{v}_cost_{vw}.png"), vw)}'
                      f'<h3>{v}</h3><p class="muted" style="margin:0">'
-                     f'{pct(int(r["inside_pixels"]), px):.1f}% of pixels are black'
-                     f'{f", {pct(int(r.get("skipped_pixels") or 0), px):.1f}% skipped by the test" if int(r.get("skipped_pixels") or 0) else ""}. '
+                     f'{pct(int(r["inside_pixels"]), px):.1f}% of pixels are black. '
                      f'{float(r["total_iter"]) / 1e6:.0f} M iterations, '
                      f'{100 * float(r["inside_iter_share"]):.1f}% of them on black pixels.</p></div>')
         S.append("</div>")
 
     # ---- 5. speed table ----------------------------------------------------
     S.append("<h2>5. Loop speed</h2><div class='card'><table><tr><th>variant</th><th>view</th>"
-             "<th class='num'>ms per frame</th><th class='num'>iterations run</th>"
+             "<th class='num'>ms per frame</th><th class='num'>iterations</th>"
              "<th class='num'>Giter/s</th><th class='num'>cycles / iteration</th></tr>")
     for v in variants:
         for i, vw in enumerate(views):
@@ -407,32 +393,16 @@ every number is from rendering frames. Variants:
                      f"<td class='num'>{ms[(v, vw)]:.1f}</td><td class='num'>{it[(v, vw)] / 1e6:.1f} M</td>"
                      f"<td class='num'>{it[(v, vw)] / ms[(v, vw)] / 1e6:.3f}</td>"
                      f"<td class='num'>{cyc[(v, vw)]:.1f}</td></tr>")
-    S.append(f"</table><p class='muted'>Cycles assume a {CPU_GHZ} GHz clock. The bulb test does not "
-             "make the loop itself faster, it only runs it less often.</p></div>")
+    S.append(f"</table><p class='muted'>Cycles assume a {CPU_GHZ} GHz clock.</p></div>")
 
     # ---- 6. findings -----------------------------------------------------------
     S.append("""<h2>6. What this means</h2><div class="card"><ol>
-<li><b>The bulb test pays off where the big black regions are in view.</b> It costs a handful of
-multiplications per pixel, which is below the noise in views without black regions (seahorse, deep).</li>
-<li><b>Black pixels are still the main cost of the full view</b>: the smaller bulbs around the cardioid
-and the black parts of the antenna have no simple formula and still run all maxiter iterations.</li>
-<li><b>The loop itself is unchanged</b>, so its speed per iteration is the same as before. Steps 2 to 5
-(compiler switches, threads, SIMD, GPU) attack that.</li>
-<li><b>Unoptimized code is sensitive to where it lands in memory.</b> At -O0 the v1 loop is about 15% slower in
-views without black regions although its instructions are identical to v0 (checked in the disassembly); only
-its address differs. At -O3 the two run at the same speed. Compare -O0 numbers with that in mind.</li>
-</ol></div>
-<h2>7. Ideas for the remaining black pixels</h2><div class="card"><ol>
-<li><b>Periodicity checking.</b> A point inside the set ends up in a cycle: z returns (almost) exactly to an
-earlier value. Remember z every few iterations (doubling the gap each time, Brent's method) and stop as
-soon as z repeats within a tiny tolerance. Black pixels in <em>any</em> bulb then stop after tens or hundreds
-of iterations instead of maxiter. Costs one compare per iteration on the escaping pixels.</li>
-<li><b>Border tracing / rectangle filling (Mariani–Silver).</b> The set is connected, so if the whole border of
-a rectangle is black (or has one colour), everything inside is too. Compute the borders, fill the inside,
-and split a rectangle only where its border is mixed. Saves most interior pixels and many of the large
-uniform outside areas, at any zoom.</li>
-<li><b>More closed-form tests.</b> Some secondary bulbs (period 3, 4 …) are close to circles and can be tested
-approximately, but the gain is small compared with the two ideas above.</li>
+<li><b>Only the iteration loop matters.</b> Colouring, upload and display take a fixed 2–3 ms per frame.</li>
+<li><b>-O0 keeps x and y in memory</b>, so every iteration waits on stack loads and stores. -O3 keeps them in
+registers.</li>
+<li><b>-O3 is limited by the chain of dependent floating-point operations</b>: each iteration needs the
+previous result, so the core idles between steps. Generic fixes: iterate several pixels at once (in separate
+registers, NEON SIMD lanes), use all cores, or move the work to the GPU.</li>
 </ol></div>
 <p class="muted">Generated by tools/profile.py (<code>make profile</code>).</p>
 </main></body></html>""")
@@ -443,4 +413,7 @@ approximately, but the gain is small compared with the two ideas above.</li>
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["v0_naive", "v0_O3", "v1_bulb", "v1_bulb_O3"])
+    args = sys.argv[1:]
+    only = "--report-only" in args
+    args = [a for a in args if a != "--report-only"]
+    main(args or ["v0_naive", "v0_O3"], measure=not only)
