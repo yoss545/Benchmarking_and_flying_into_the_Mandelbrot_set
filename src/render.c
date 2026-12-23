@@ -2,7 +2,10 @@
  *
  *   render --size 3840x2160 --center -0.743643887,0.131825904
  *          --width 0.002 [--iter N] [--palette 0..5] [--period 6]
- *          [--offset 0.0] --out picture.png
+ *          [--offset 0.0] --out picture.png [--raw prefix]
+ *
+ * --raw also writes prefix.f32 (smooth iteration count per pixel, float32)
+ * and prefix.rgb (24-bit pixels), to compare variants exactly.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +16,7 @@ int main(int argc, char **argv)
 {
     int w = 800, h = 600, iter = 0, pal = 0;
     double cx = -0.75, cy = 0.0, width = 3.5, period = 6.0, offset = 0.0;
-    const char *outp = "mandel.png";
+    const char *outp = "mandel.png", *raw = NULL;
     for (int i = 1; i < argc; i += 2) {
         const char *a = argv[i], *n = i + 1 < argc ? argv[i + 1] : NULL;
         if (!n) { fprintf(stderr, "missing value for %s\n", a); return 1; }
@@ -25,6 +28,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--period")) period = atof(n);
         else if (!strcmp(a, "--offset")) offset = atof(n);
         else if (!strcmp(a, "--out")) outp = n;
+        else if (!strcmp(a, "--raw")) raw = n;
         else { fprintf(stderr, "unknown option %s\n", a); return 1; }
     }
     View v = { w, h, cx, cy, width / w, 0 };
@@ -37,6 +41,15 @@ int main(int argc, char **argv)
     double t1 = now_sec();
     colorize(it, rgb, w * h, pal, period, offset);
     if (save_png(outp, rgb, w, h) != 0) { fprintf(stderr, "save failed\n"); return 1; }
+    if (raw) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s.f32", raw);
+        FILE *f = fopen(path, "wb");
+        if (f) { fwrite(it, sizeof(float), (size_t)w * h, f); fclose(f); }
+        snprintf(path, sizeof path, "%s.rgb", raw);
+        f = fopen(path, "wb");
+        if (f) { fwrite(rgb, 3, (size_t)w * h, f); fclose(f); }
+    }
     printf("%s: %dx%d, %d iter, %s, compute %.1f ms (%s)\n", outp, w, h,
            v.maxiter, palette_name(pal), (t1 - t0) * 1e3, mandel_variant);
     free(it); free(rgb);

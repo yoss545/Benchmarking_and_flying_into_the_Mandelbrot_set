@@ -1,0 +1,4 @@
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v2_pgo,full,800,600,1000,141.372,82421362,78934,0.9577,308
+v2_pgo,seahorse,800,600,2000,162.591,95065562,12864,0.2706,274
+v2_pgo,deep,800,600,6000,2137.596,1224755387,2954,0.0145,2626

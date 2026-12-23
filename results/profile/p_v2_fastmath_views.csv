@@ -1,0 +1,4 @@
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v2_fastmath,full,800,600,1000,150.538,82421362,78934,0.9577,307
+v2_fastmath,seahorse,800,600,2000,173.126,95065562,12864,0.2706,251
+v2_fastmath,deep,800,600,6000,2275.482,1224755387,2954,0.0145,3596

@@ -1,0 +1,4 @@
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v2_O1,full,800,600,1000,142.073,82421362,78934,0.9577,301
+v2_O1,seahorse,800,600,2000,163.916,95065562,12864,0.2706,279
+v2_O1,deep,800,600,6000,2156.509,1224755387,2954,0.0145,3469

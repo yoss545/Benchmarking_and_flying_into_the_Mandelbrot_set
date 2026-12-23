@@ -129,6 +129,10 @@ int main(int argc, char **argv)
         if (list && !strstr(list, views[vi].name)) continue;
         View v = { w, h, views[vi].cx, views[vi].cy, views[vi].width / w,
                    views[vi].maxiter };
+        /* touch the output again: the OS may have reclaimed its pages
+         * while the cost map was computed, and a page fault during the
+         * timed run piles samples onto the store instruction           */
+        memset(it, 0, sizeof(float) * w * h);
         size_t s0 = nsamples;
         timer_on(hz);
         double t0 = now_sec();

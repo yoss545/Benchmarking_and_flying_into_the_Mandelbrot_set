@@ -5,6 +5,7 @@
 #   make run V=v0_O3     open the viewer for another variant
 #   make bench           benchmark every variant -> results/bench.csv
 #   make profile         profile every variant -> results/profile/
+#   make pictures        check every variant draws the same pixels -> results/pictures.csv
 #
 # Add a variant: put src/compute_<x>.c in place, then add a line
 #   VARIANTS += name
@@ -29,6 +30,31 @@ FLAGS_v0_naive = -O0
 VARIANTS   += v0_O3
 SRC_v0_O3      = src/compute_v0_naive.c
 FLAGS_v0_O3    = -O3 -mcpu=apple-m4
+
+# ---- step 2: compiler switches (all compile src/compute_v0_naive.c) ------
+# optimization levels
+VARIANTS   += v2_O1 v2_O2 v2_Os v2_O3_generic
+SRC_v2_O1         = src/compute_v0_naive.c
+FLAGS_v2_O1       = -O1
+SRC_v2_O2         = src/compute_v0_naive.c
+FLAGS_v2_O2       = -O2
+SRC_v2_Os         = src/compute_v0_naive.c
+FLAGS_v2_Os       = -Os
+# -O3 for a generic arm64 CPU, i.e. v0_O3 without -mcpu=apple-m4
+SRC_v2_O3_generic   = src/compute_v0_naive.c
+FLAGS_v2_O3_generic = -O3
+
+# on top of -O3 -mcpu=apple-m4
+VARIANTS   += v2_fastmath v2_unroll v2_pgo
+SRC_v2_fastmath   = src/compute_v0_naive.c
+FLAGS_v2_fastmath = -O3 -mcpu=apple-m4 -ffast-math
+SRC_v2_unroll     = src/compute_v0_naive.c
+FLAGS_v2_unroll   = -O3 -mcpu=apple-m4 -funroll-loops
+# profile-guided optimization: build an instrumented copy, train it on
+# views that are NOT the benchmark views, then rebuild with the profile
+SRC_v2_pgo        = src/compute_v0_naive.c
+FLAGS_v2_pgo      = -O3 -mcpu=apple-m4 -fprofile-instr-use=build/pgo.profdata
+PGO_TRAIN := "-0.7453,0.1127 0.0065" "-0.16070135,1.0375665 0.012" "-1.25066,0.02012 0.0003"
 
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
@@ -57,6 +83,18 @@ bin/profile_$(1): build/profile.o build/compute_$(1).o $$(COMMON_OBJ) | bin
 endef
 $(foreach v,$(VARIANTS),$(eval $(call VARIANT_RULES,$(v))))
 
+# PGO training (see v2_pgo above)
+build/compute_pgo_gen.o: src/compute_v0_naive.c src/mandel.h | build
+	$(CC) $(CFLAGS) -O3 -mcpu=apple-m4 -fprofile-instr-generate -DVARIANT_NAME='"pgo_gen"' -c $< -o $@
+build/train_pgo: build/render.o build/compute_pgo_gen.o $(COMMON_OBJ)
+	$(CC) -fprofile-instr-generate $^ -o $@ $(IMG_LIBS) $(LDLIBS)
+build/pgo.profdata: build/train_pgo
+	rm -f build/pgo-*.profraw
+	for v in $(PGO_TRAIN); do set -- $$v; LLVM_PROFILE_FILE=build/pgo-%p.profraw \
+	    ./build/train_pgo --center $$1 --width $$2 --out build/pgo_train.png; done
+	xcrun llvm-profdata merge -o $@ build/pgo-*.profraw
+build/compute_v2_pgo.o: build/pgo.profdata
+
 run: bin/viewer_$(V)
 	./bin/viewer_$(V)
 
@@ -66,7 +104,10 @@ bench: all | results
 profile: all | results
 	python3 tools/profile.py $(VARIANTS)
 
+pictures: all | results
+	python3 tools/compare_pictures.py $(VARIANTS)
+
 clean:
 	rm -rf build bin
 
-.PHONY: all run bench profile clean
+.PHONY: all run bench profile pictures clean
