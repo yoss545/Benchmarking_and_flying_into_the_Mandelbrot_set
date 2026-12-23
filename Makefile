@@ -74,6 +74,17 @@ FLAGS_v3_neon4    = -O3 -DVECS=2
 SRC_v3_neon8      = src/compute_v3_neon.c
 FLAGS_v3_neon8    = -O3 -DVECS=4
 
+# v4_* : step 4, all cores. Each thread runs the v3_neon8 kernel; the
+# variants differ only in how rows are divided (MANDEL_THREADS=n sets
+# the thread count, default: all cores)
+VARIANTS   += v4_blocks v4_interleaved v4_dynamic
+SRC_v4_blocks       = src/compute_v4_threads.c
+FLAGS_v4_blocks     = -O3 -DSPLIT=0
+SRC_v4_interleaved  = src/compute_v4_threads.c
+FLAGS_v4_interleaved = -O3 -DSPLIT=1
+SRC_v4_dynamic      = src/compute_v4_threads.c
+FLAGS_v4_dynamic    = -O3 -DSPLIT=2
+
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive

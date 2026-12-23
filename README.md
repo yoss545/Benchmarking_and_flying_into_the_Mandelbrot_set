@@ -59,6 +59,7 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v2_pgo` | `-O3 -mcpu=apple-m4` with profile-guided optimization, trained on views other than the benchmark views |
 | `v3_ilp2`, `v3_ilp4`, `v3_ilp8` | `-O3`, 2/4/8 pixels interleaved in plain C (`src/compute_v3_ilp.c`, `-DLANES=N`) |
 | `v3_neon2`, `v3_neon4`, `v3_neon8` | `-O3`, NEON SIMD, 1/2/4 vectors of 2 doubles (`src/compute_v3_neon.c`, `-DVECS=N`) |
+| `v4_blocks`, `v4_interleaved`, `v4_dynamic` | `-O3`, v3_neon8 kernel on all cores (`src/compute_v4_threads.c`, `-DSPLIT=0/1/2`): fixed bands of rows, rows dealt round-robin, or one row at a time on demand. `MANDEL_THREADS=n` sets the thread count |
 
 Only generic optimizations are allowed: nothing that exploits the shape of the
 Mandelbrot set. `make pictures` checks that every variant draws the same pixels
@@ -127,3 +128,30 @@ Two lanes hide half of the 7-cycle dependency chain; from four lanes on the
 core's 4 floating-point pipes are the limit, and NEON (two doubles per
 instruction) moves that limit to about 2 cycles. clang vectorizes the plain-C
 8-lane loop with NEON by itself. 12 or 16 lanes were not faster (registers run out).
+
+Step 4, all cores (Apple M4: 4 performance + 6 efficiency cores; mains power,
+`-O3`, median of 5 runs in one session, data in `results/bench_step4.csv`, two
+rounds within 3%; thread scaling in `results/scaling_step4.csv`):
+
+| variant | full ms | seahorse ms | deep ms | vs -O3 (deep) | vs v3_neon8 (deep) |
+|---|---|---|---|---|---|
+| v0_naive (`-O0`) | 403 | 467 | 5956 | 0.36x | |
+| v2_O3_generic | 141 | 166 | 2155 | 1.00x | |
+| v3_neon8 (1 core) | 40.1 | 51.3 | 545 | 3.95x | 1.00x |
+| v4_blocks (10 threads) | 10.5 | 12.5 | 95.0 | 22.7x | 5.7x |
+| v4_interleaved (10 threads) | 8.0 | 9.8 | 93.5 | 23.0x | 5.8x |
+| v4_dynamic (10 threads) | 6.4 | 8.0 | 85.8 | 25.1x | 6.4x |
+
+Deep view (ms) by number of threads:
+
+| threads | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| blocks | 546 | 280 | 194 | 144 | 131 | 125 | 115 | 107 | 100 | 95 |
+| interleaved | 549 | 280 | 189 | 142 | 131 | 120 | 110 | 103 | 97 | 93 |
+| dynamic | 546 | 278 | 188 | 141 | 127 | 115 | 106 | 98 | 92 | 86 |
+
+Up to 4 threads (the performance cores) the time scales almost perfectly. Each
+efficiency core adds about 0.4 of a performance core. Rows differ a lot in
+cost, so a fixed split waits for its slowest thread (blocks: 29 ms for 3
+threads on the full view against 14 ms dynamic). Handing out one row at a time
+keeps every core busy; larger chunks (16 or 60 rows) were slower.

@@ -1,0 +1,6 @@
+variant,view,width,height,maxiter,compute_ms,color_ms,upload_ms,draw_ms,present_ms
+v4_interleaved,0,800,600,256,3.036,1.157,0.339,0.003,1.089
+v4_interleaved,1,800,600,1023,10.259,1.306,0.308,0.002,0.335
+v4_interleaved,2,800,600,1100,9.681,1.331,0.316,0.002,0.131
+v4_interleaved,3,800,600,992,19.823,0.798,0.315,0.001,0.053
+v4_interleaved,4,800,600,7560,101.452,1.308,0.344,0.003,0.064

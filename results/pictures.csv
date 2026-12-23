@@ -13,6 +13,9 @@ v3_ilp8,v0_naive,full,480000,0,0,0,0
 v3_neon2,v0_naive,full,480000,0,0,0,0
 v3_neon4,v0_naive,full,480000,0,0,0,0
 v3_neon8,v0_naive,full,480000,0,0,0,0
+v4_blocks,v0_naive,full,480000,0,0,0,0
+v4_interleaved,v0_naive,full,480000,0,0,0,0
+v4_dynamic,v0_naive,full,480000,0,0,0,0
 v0_O3,v0_naive,seahorse,480000,0,0,0,0
 v2_O1,v0_naive,seahorse,480000,0,0,0,0
 v2_O2,v0_naive,seahorse,480000,0,0,0,0
@@ -27,6 +30,9 @@ v3_ilp8,v0_naive,seahorse,480000,0,0,0,0
 v3_neon2,v0_naive,seahorse,480000,0,0,0,0
 v3_neon4,v0_naive,seahorse,480000,0,0,0,0
 v3_neon8,v0_naive,seahorse,480000,0,0,0,0
+v4_blocks,v0_naive,seahorse,480000,0,0,0,0
+v4_interleaved,v0_naive,seahorse,480000,0,0,0,0
+v4_dynamic,v0_naive,seahorse,480000,0,0,0,0
 v0_O3,v0_naive,deep,480000,0,0,0,0
 v2_O1,v0_naive,deep,480000,0,0,0,0
 v2_O2,v0_naive,deep,480000,0,0,0,0
@@ -41,3 +47,6 @@ v3_ilp8,v0_naive,deep,480000,0,0,0,0
 v3_neon2,v0_naive,deep,480000,0,0,0,0
 v3_neon4,v0_naive,deep,480000,0,0,0,0
 v3_neon8,v0_naive,deep,480000,0,0,0,0
+v4_blocks,v0_naive,deep,480000,0,0,0,0
+v4_interleaved,v0_naive,deep,480000,0,0,0,0
+v4_dynamic,v0_naive,deep,480000,0,0,0,0
