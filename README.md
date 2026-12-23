@@ -64,6 +64,9 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v5_gpu_df` | GPU, every value is two floats (hi + lo, about 48 bits), shader compiled with safe math |
 | `v5_gpu_df_sloppy`, `v5_gpu_df_fastmath` | side tests: cheaper double-float addition; the same kernel with fast math (breaks the emulation) |
 | `v5_cpu_f32` | `v4_dynamic` in single precision (`src/compute_v5_cpu_f32.c`), to separate the GPU's gain from the gain of lower precision |
+| `v6_rust_O0`, `v6_rust_O3` | the baseline translated to Rust (`rust/compute_v6_rust.rs`), opt-level 0 (with debug assertions, like `cargo build`) and opt-level 3 (like `cargo build --release`), linked into the same front ends |
+| `v6_rust_fma_O0`, `v6_rust_fma_O3` | the same with `mul_add` wherever clang fuses multiply and add (`--cfg fma`) |
+| `v6_c_nofma_O0`, `v6_c_nofma_O3` | the C baseline with `-ffp-contract=off` (no fused multiply-add) |
 
 Only generic optimizations are allowed: nothing that exploits the shape of the
 Mandelbrot set. `make pictures` checks that every variant draws the same pixels
@@ -190,3 +193,27 @@ differences are of the same kind as double with `-ffast-math` (step 2), because
 the deep view is at the limit of double precision itself. The emulation costs
 7-20 float instructions per operation, so the GPU only just beats all CPU cores
 in double. Fast math lets the compiler reorder the error terms away.
+
+Step 6, the baseline in Rust (rustc 1.100.1 with LLVM 23.1.5 against Apple clang
+21.0.0; same benchmark program, mains power, median of 3 rounds of 5 runs in one
+session, data in `results/bench_step6.csv`):
+
+| variant | fused multiply-add | full ms | seahorse ms | deep ms | deep vs C |
+|---|---|---|---|---|---|
+| v0_naive (C `-O0`) | yes | 387 | 450 | 5772 | 1.00x |
+| v6_rust_O0 | no | 419 | 488 | 6083 | 1.05x slower |
+| v6_rust_fma_O0 | yes (`mul_add`) | 535 | 622 | 7715 | 1.34x slower |
+| v6_c_nofma_O0 | no | 444 | 504 | 6316 | 1.09x slower |
+| v2_O3_generic (C `-O3`) | yes | 140 | 164 | 2159 | 1.00x |
+| v6_rust_O3 | no | 159 | 186 | 2416 | 1.12x slower |
+| v6_rust_fma_O3 | yes (`mul_add`) | 140 | 165 | 2160 | 1.00x |
+| v6_c_nofma_O3 | no | 160 | 185 | 2452 | 1.14x slower |
+
+Optimized, the language makes no difference: Rust and C compile to the same
+loop instruction for instruction (`results/machine_code_step6.csv`). The only
+difference is that clang fuses multiply and add by default and Rust does not;
+the fused loop is 12 instead of 14 instructions with a shorter dependency
+chain, 12% faster. Rust without `mul_add` draws exactly the pictures of C with
+`-ffp-contract=off` (`results/pictures_nofma_step6.csv`); with `mul_add` it
+draws exactly the C baseline. Unoptimized, Rust does not inline its small
+functions (`mul_add`, the helper for x*x+y*y), so `mul_add` costs a call each.

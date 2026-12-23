@@ -63,6 +63,12 @@ VARIANT_NOTES = {
     "v5_gpu_df": "GPU (Metal), two floats per value (~48 bits), safe math",
     "v5_gpu_df_sloppy": "GPU, two floats per value, cheaper addition",
     "v5_gpu_df_fastmath": "GPU, two floats per value, fast math (broken)",
+    "v6_rust_O0": "baseline in Rust, opt-level 0",
+    "v6_rust_O3": "baseline in Rust, opt-level 3",
+    "v6_rust_fma_O0": "baseline in Rust with mul_add, opt-level 0",
+    "v6_rust_fma_O3": "baseline in Rust with mul_add, opt-level 3",
+    "v6_c_nofma_O0": "C baseline, -O0 -ffp-contract=off",
+    "v6_c_nofma_O3": "C baseline, -O3 -ffp-contract=off",
 }
 
 

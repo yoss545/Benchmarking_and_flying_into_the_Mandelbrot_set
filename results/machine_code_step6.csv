@@ -1,0 +1,9 @@
+variant,language,opt,fused_multiply_add,inner_loop_instructions,fp_instructions,calls_per_iteration,note
+v0_naive,C,-O0,yes,45,8,0,"x, y, n kept on the stack: 19 loads and 6 stores in the loop"
+v6_c_nofma_O0,C,-O0 -ffp-contract=off,no,48,10,0,"same as v0_naive, separate fmul and fadd"
+v6_rust_O0,Rust,opt-level 0 + debug assertions,no,~44,10,1,"r2() not inlined (8 instructions), overflow check on n += 1"
+v6_rust_fma_O0,Rust,opt-level 0 + debug assertions,yes (mul_add),~75,10,4,"r2() and three mul_add() wrapper calls per iteration, not inlined"
+v2_O3_generic,C,-O3,yes,12,7,0,"fnmsub, fadd, fadd, fmadd, fmul, fmadd, fcmp + counter"
+v6_c_nofma_O3,C,-O3 -ffp-contract=off,no,14,9,0,"fsub, fadd, fadd, fmul, fadd, fmul, fmul, fadd, fcmp + counter"
+v6_rust_O3,Rust,opt-level 3,no,14,9,0,"identical to v6_c_nofma_O3 apart from register numbers"
+v6_rust_fma_O3,Rust,opt-level 3,yes (mul_add),12,7,0,"identical to v2_O3_generic apart from register numbers"

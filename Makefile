@@ -107,6 +107,26 @@ LIBS_v5_gpu_df_sloppy    = $(METAL_LIBS)
 SRC_v5_cpu_f32      = src/compute_v5_cpu_f32.c
 FLAGS_v5_cpu_f32    = -O3 -DSPLIT=2
 
+# v6_* : the baseline in Rust (rust/compute_v6_rust.rs), built as a static
+# library with the same C interface and linked into the same front ends.
+# rust_O0 = cargo's debug settings (opt-level 0, debug assertions), rust_O3 =
+# release (opt-level 3). *_fma: mul_add wherever clang fuses. Side tests in
+# C: the baseline with -ffp-contract=off (no fused multiply-add).
+RUSTC := rustc
+VARIANTS   += v6_rust_O0 v6_rust_O3 v6_rust_fma_O0 v6_rust_fma_O3 v6_c_nofma_O0 v6_c_nofma_O3
+SRC_v6_rust_O0       = rust/compute_v6_rust.rs
+RUST_v6_rust_O0      = -C opt-level=0 -C debug-assertions=on
+SRC_v6_rust_O3       = rust/compute_v6_rust.rs
+RUST_v6_rust_O3      = -C opt-level=3
+SRC_v6_rust_fma_O0   = rust/compute_v6_rust.rs
+RUST_v6_rust_fma_O0  = -C opt-level=0 -C debug-assertions=on --cfg fma
+SRC_v6_rust_fma_O3   = rust/compute_v6_rust.rs
+RUST_v6_rust_fma_O3  = -C opt-level=3 --cfg fma
+SRC_v6_c_nofma_O0    = src/compute_v0_naive.c
+FLAGS_v6_c_nofma_O0  = -O0 -ffp-contract=off
+SRC_v6_c_nofma_O3    = src/compute_v0_naive.c
+FLAGS_v6_c_nofma_O3  = -O3 -ffp-contract=off
+
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive
@@ -121,7 +141,7 @@ build/%.o: src/%.c src/mandel.h | build
 
 define VARIANT_RULES
 build/compute_$(1).o: $$(SRC_$(1)) src/mandel.h | build
-	$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -DVARIANT_NAME='"$(1)"' -c $$< -o $$@
+	$$(if $$(RUST_$(1)),VARIANT_NAME=$(1) $$(RUSTC) --edition 2021 --crate-type=staticlib -g $$(RUST_$(1)) $$< -o $$@,$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -DVARIANT_NAME='"$(1)"' -c $$< -o $$@)
 bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(SDL_LIBS) $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/bench_$(1): build/bench.o build/compute_$(1).o $$(COMMON_OBJ) | bin
