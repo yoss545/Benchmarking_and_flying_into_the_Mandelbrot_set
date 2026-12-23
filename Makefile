@@ -56,6 +56,24 @@ SRC_v2_pgo        = src/compute_v0_naive.c
 FLAGS_v2_pgo      = -O3 -mcpu=apple-m4 -fprofile-instr-use=build/pgo.profdata
 PGO_TRAIN := "-0.7453,0.1127 0.0065" "-0.16070135,1.0375665 0.012" "-1.25066,0.02012 0.0003"
 
+# ---- step 3: several pixels at once on one core, all -O3 -------------------
+# plain C, LANES pixels interleaved
+VARIANTS   += v3_ilp2 v3_ilp4 v3_ilp8
+SRC_v3_ilp2       = src/compute_v3_ilp.c
+FLAGS_v3_ilp2     = -O3 -DLANES=2
+SRC_v3_ilp4       = src/compute_v3_ilp.c
+FLAGS_v3_ilp4     = -O3 -DLANES=4
+SRC_v3_ilp8       = src/compute_v3_ilp.c
+FLAGS_v3_ilp8     = -O3 -DLANES=8
+# NEON SIMD, 2 pixels per vector, VECS vectors interleaved
+VARIANTS   += v3_neon2 v3_neon4 v3_neon8
+SRC_v3_neon2      = src/compute_v3_neon.c
+FLAGS_v3_neon2    = -O3 -DVECS=1
+SRC_v3_neon4      = src/compute_v3_neon.c
+FLAGS_v3_neon4    = -O3 -DVECS=2
+SRC_v3_neon8      = src/compute_v3_neon.c
+FLAGS_v3_neon8    = -O3 -DVECS=4
+
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive

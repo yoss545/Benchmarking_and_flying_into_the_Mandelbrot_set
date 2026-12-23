@@ -1,0 +1,4 @@
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v3_neon4,full,800,600,1000,54.482,82421362,78934,0.9577,194
+v3_neon4,seahorse,800,600,2000,64.579,95065562,12864,0.2706,89
+v3_neon4,deep,800,600,6000,728.241,1224755387,2954,0.0145,963
