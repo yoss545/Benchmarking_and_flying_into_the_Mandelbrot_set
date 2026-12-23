@@ -30,6 +30,10 @@ v6_c_nofma_O3,v0_naive,full,480000,182,4,179,16,0,0,6
 v7_asm1,v0_naive,full,480000,0,0,0,0,0,0,0
 v7_asm2,v0_naive,full,480000,0,0,0,0,0,0,0
 v7_asm3,v0_naive,full,480000,0,0,0,0,0,0,0
+v8_block,v0_naive,full,480000,0,0,0,0,0,0,0
+v8_asm,v0_naive,full,480000,0,0,0,0,0,0,0
+v8_neon8_asm,v0_naive,full,480000,0,0,0,0,0,0,0
+v8_threads,v0_naive,full,480000,0,0,0,0,0,0,0
 v0_O3,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v2_O1,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v2_O2,v0_naive,seahorse,480000,0,0,0,0,0,0,0
@@ -61,6 +65,10 @@ v6_c_nofma_O3,v0_naive,seahorse,480000,15001,495,1.2e+03,4099,0,0.0228,2585
 v7_asm1,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v7_asm2,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v7_asm3,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v8_block,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v8_asm,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v8_neon8_asm,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v8_threads,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v0_O3,v0_naive,deep,480000,0,0,0,0,0,0,0
 v2_O1,v0_naive,deep,480000,0,0,0,0,0,0,0
 v2_O2,v0_naive,deep,480000,0,0,0,0,0,0,0
@@ -92,3 +100,7 @@ v6_c_nofma_O3,v0_naive,deep,480000,467649,753,3.51e+03,161149,0.0239,333,117496
 v7_asm1,v0_naive,deep,480000,0,0,0,0,0,0,0
 v7_asm2,v0_naive,deep,480000,0,0,0,0,0,0,0
 v7_asm3,v0_naive,deep,480000,0,0,0,0,0,0,0
+v8_block,v0_naive,deep,480000,0,0,0,0,0,0,0
+v8_asm,v0_naive,deep,480000,0,0,0,0,0,0,0
+v8_neon8_asm,v0_naive,deep,480000,0,0,0,0,0,0,0
+v8_threads,v0_naive,deep,480000,0,0,0,0,0,0,0

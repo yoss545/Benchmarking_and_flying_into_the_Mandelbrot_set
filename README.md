@@ -68,6 +68,7 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v6_rust_fma_O0`, `v6_rust_fma_O3` | the same with `mul_add` wherever clang fuses multiply and add (`--cfg fma`) |
 | `v6_c_nofma_O0`, `v6_c_nofma_O3` | the C baseline with `-ffp-contract=off` (no fused multiply-add) |
 | `v7_asm1`, `v7_asm2`, `v7_asm3` | the baseline with its iteration loop in ARM64 assembler (`src/mandel_loop_v7.S`, called from `src/compute_v7_asm.c` at `-O3`): straight translation; hand-tuned carrying 2x and 2y; hand-tuned carrying 2y (fastest) |
+| `v8_block`, `v8_asm`, `v8_threads`, `v8_neon8_asm` | test less often: blocks of 8 iterations without escape test, repeated with step 3's loop if a pixel finished (`src/compute_v8_block.c`); C with NEON; the bare block in assembler (`src/mandel_block_v8.S`); on all cores; side variant: step 3's loop alone in assembler (`src/mandel_careful_v8.S`) |
 
 Only generic optimizations are allowed: nothing that exploits the shape of the
 Mandelbrot set. `make pictures` checks that every variant draws the same pixels
@@ -245,3 +246,27 @@ per-pixel work (`results/loopspeed_step7.csv`, `make bin/loopspeed`): 7.5 cycles
 per iteration for the compiler's loop, 7.0 for `v7_asm3`; the chain alone would
 allow 5.5, the rest is lost in the core's scheduling. Rotating the loop to one
 branch per iteration (v4 in the side test) does not help.
+
+Step 8, test less often (bit-identical pictures; mains power, median of 5
+rounds of 5 runs, alternating, data in `results/bench_step8.csv`):
+
+| variant | full ms | seahorse ms | deep ms | deep vs v3_neon8 |
+|---|---|---|---|---|
+| v3_neon8 (step 3, one core) | 40.1 | 51.4 | 549 | 0 |
+| v8_neon8_asm (step 3's loop in assembler) | 40.0 | 51.6 | 544 | -0.6% |
+| v8_block (C, 12 pixels, blocks of 8) | 24.3 | 43.9 | 287 | -47.8% |
+| v8_asm (bare block in assembler) | 23.2 | 43.0 | 270 | -50.6% |
+| v4_dynamic (step 4, all cores) | 6.5 | 8.2 | 88.9 | |
+| v8_threads (v8_asm on all cores) | 3.8 | 6.8 | 44.2 | -49.8% vs v4_dynamic |
+
+Step 3's loop spends 12 vector instructions per pair of pixels and
+iteration, 7 of them on the escape test and the counting. The bare block
+needs 5 (plus a register move, which the M4 does for free). A block of 8
+iterations is run for 12 pixels without tests; one test at its end (which
+also fails for inf and NaN) decides whether all of them go on. Once
+|z|^2 > 65536, |z| keeps growing (for |z| > 256 and |c| <= |z|), so a pixel
+that escaped inside the block cannot pass the test at its end. If a pixel
+finished, the block is repeated from the saved z with step 3's loop.
+Loop alone (`results/blockspeed_step8.csv`): 0.81 cycles per pixel-iteration
+for the bare block, 1.67 for step 3's loop. Block length and pixel count
+sweep: `results/sweep_step8.csv` (`tools/sweep_step8.sh`).

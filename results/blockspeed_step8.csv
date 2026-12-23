@@ -1,0 +1,17 @@
+loop,vecs,pixels_at_once,cycles_per_pixel_iteration,cycles_per_vector_iteration
+bare C,1,2,3.352,6.704
+bare C,2,4,1.813,3.626
+bare C,3,6,1.278,2.556
+bare C,4,8,1.027,2.054
+bare C,5,10,0.886,1.772
+bare C,6,12,0.807,1.614
+bare C,7,14,0.843,1.686
+bare C,8,16,0.851,1.702
+bare assembler,2,4,1.843,3.686
+bare assembler,3,6,1.318,2.636
+bare assembler,4,8,1.044,2.088
+bare assembler,5,10,0.883,1.766
+bare assembler,6,12,0.810,1.620
+bare assembler,7,14,0.822,1.644
+careful C (step 3 loop),4,8,1.667,3.334
+careful assembler (step 3 loop),4,8,1.737,3.474

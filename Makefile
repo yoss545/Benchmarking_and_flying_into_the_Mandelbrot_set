@@ -146,6 +146,33 @@ EXTRA_v7_asm3   = build/mandel_loop_v7.o
 build/mandel_loop_v7.o: src/mandel_loop_v7.S | build
 	$(CC) -c $< -o $@
 
+# v8_* : step 8, test less often whether pixels are finished. Blocks of K
+# iterations without escape test ("bare"), one test at the end; if a lane
+# finished, the block is repeated with step 3's loop ("careful").
+#   v8_block     C with NEON, one core
+#   v8_asm       the bare block in hand-written assembler, one core
+#   v8_neon8_asm side variant: step 3's loop (v3_neon8) in assembler,
+#                without the new method
+#   v8_threads   v8_asm on all cores, rows handed out on demand
+VARIANTS   += v8_block v8_asm v8_neon8_asm v8_threads
+V8_BEST    := -DVECS=6 -DK=8
+SRC_v8_block        = src/compute_v8_block.c
+FLAGS_v8_block      = -O3 $(V8_BEST)
+SRC_v8_asm          = src/compute_v8_block.c
+FLAGS_v8_asm        = -O3 $(V8_BEST) -DASM_BARE
+EXTRA_v8_asm        = build/mandel_block_v8.o
+SRC_v8_neon8_asm    = src/compute_v8_block.c
+FLAGS_v8_neon8_asm  = -O3 -DVECS=4 -DK=8 -DNOBARE -DASM_CAREFUL
+EXTRA_v8_neon8_asm  = build/mandel_careful_v8.o
+SRC_v8_threads      = src/compute_v8_block.c
+FLAGS_v8_threads    = -O3 $(V8_BEST) -DASM_BARE -DTHREADS=1
+EXTRA_v8_threads    = build/mandel_block_v8.o
+
+build/mandel_block_v8.o: src/mandel_block_v8.S | build
+	$(CC) $(V8_BEST) -c $< -o $@
+build/mandel_careful_v8.o: src/mandel_careful_v8.S | build
+	$(CC) -c $< -o $@
+
 # step 7 side tests: instruction latencies and cycles per loop iteration
 bin/latency: tools/latency.c tools/latency.S build/palette.o build/png_save.o | bin
 	$(CC) $(CFLAGS) -O2 $^ -o $@ $(IMG_LIBS) $(LDLIBS)
