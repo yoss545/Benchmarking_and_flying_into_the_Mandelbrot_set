@@ -60,6 +60,10 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v3_ilp2`, `v3_ilp4`, `v3_ilp8` | `-O3`, 2/4/8 pixels interleaved in plain C (`src/compute_v3_ilp.c`, `-DLANES=N`) |
 | `v3_neon2`, `v3_neon4`, `v3_neon8` | `-O3`, NEON SIMD, 1/2/4 vectors of 2 doubles (`src/compute_v3_neon.c`, `-DVECS=N`) |
 | `v4_blocks`, `v4_interleaved`, `v4_dynamic` | `-O3`, v3_neon8 kernel on all cores (`src/compute_v4_threads.c`, `-DSPLIT=0/1/2`): fixed bands of rows, rows dealt round-robin, or one row at a time on demand. `MANDEL_THREADS=n` sets the thread count |
+| `v5_gpu_f32` | GPU, Metal compute shader, one thread per pixel, single precision (`src/compute_v5_metal.m`) |
+| `v5_gpu_df` | GPU, every value is two floats (hi + lo, about 48 bits), shader compiled with safe math |
+| `v5_gpu_df_sloppy`, `v5_gpu_df_fastmath` | side tests: cheaper double-float addition; the same kernel with fast math (breaks the emulation) |
+| `v5_cpu_f32` | `v4_dynamic` in single precision (`src/compute_v5_cpu_f32.c`), to separate the GPU's gain from the gain of lower precision |
 
 Only generic optimizations are allowed: nothing that exploits the shape of the
 Mandelbrot set. `make pictures` checks that every variant draws the same pixels
@@ -155,3 +159,34 @@ efficiency core adds about 0.4 of a performance core. Rows differ a lot in
 cost, so a fixed split waits for its slowest thread (blocks: 29 ms for 3
 threads on the full view against 14 ms dynamic). Handing out one row at a time
 keeps every core busy; larger chunks (16 or 60 rows) were slower.
+
+
+Step 5, the GPU (Metal, Apple M4 10-core GPU; mains power; median of 3 rounds of
+5 runs in one session, data in `results/bench_step5.csv`):
+
+| variant | precision | full ms | seahorse ms | deep ms | deep picture |
+|---|---|---|---|---|---|
+| v0_naive (`-O0`) | double | 387 | 444 | 5745 | reference |
+| v2_O3_generic | double | 139 | 165 | 2165 | identical |
+| v3_neon8 (1 core) | double | 39.9 | 51.2 | 545 | identical |
+| v4_dynamic (10 cores) | double | 6.41 | 8.06 | 86.1 | identical |
+| v5_cpu_f32 (10 cores) | float | 3.93 | 5.41 | 50.6 | one flat colour |
+| v5_gpu_f32 | float | 1.57 | 2.85 | 3.44 | one flat colour |
+| v5_gpu_df | 2 floats | 5.23 | 11.65 | 73.8 | close to double |
+| v5_gpu_df_sloppy | 2 floats | 4.39 | 8.16 | 51.2 | close to double |
+| v5_gpu_df_fastmath | 2 floats, fast math | 2.58 | 3.81 | 39.8 | all black (broken) |
+
+The time per picture includes encoding, submitting, waiting for the GPU and
+copying the result for the CPU. One-time setup (`results/gpu_timing_step5.csv`,
+`python3 tools/gpu_timing.py`): device and queue 33 ms, shader compile 28 ms
+(0.5 ms when Metal's shader cache has it), pipeline 0.4 ms; the first picture
+after setup is 2-3x slower than the later ones. Pictures and difference maps
+(`python3 tools/diff_map.py`) are in `results/pictures_step5/`, the pixel counts
+in `results/pictures.csv`.
+
+Single precision is fast but has a 24-bit mantissa: in the deep zoom all pixels
+get the same c. Two floats per value restore the deep view; the remaining
+differences are of the same kind as double with `-ffast-math` (step 2), because
+the deep view is at the limit of double precision itself. The emulation costs
+7-20 float instructions per operation, so the GPU only just beats all CPU cores
+in double. Fast math lets the compiler reorder the error terms away.

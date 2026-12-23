@@ -1,0 +1,4 @@
+variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
+v5_gpu_df,full,800,600,1000,14.904,82421362,78934,0.9577,36
+v5_gpu_df,seahorse,800,600,2000,12.713,95065562,12864,0.2706,2
+v5_gpu_df,deep,800,600,6000,76.059,1224755387,2954,0.0145,2

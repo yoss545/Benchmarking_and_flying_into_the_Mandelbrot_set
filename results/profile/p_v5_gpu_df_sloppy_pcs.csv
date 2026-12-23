@@ -1,0 +1,25 @@
+view,symbol,offset,count
+full,map_images_nolock,5452,1
+full,objc_lookUpImpOrForward,64,1
+full,mach_msg2_trap,8,6
+full,__open,8,1
+full,__open_nocancel,8,1
+full,__sysctl,8,1
+full,__getdirentries64,8,2
+full,kevent_id,8,3
+full,__psynch_cvwait,8,1
+full,__rename,8,2
+full,stat,8,1
+full,statfs,8,1
+full,start_wqthread,0,1
+full,pthread_get_stacksize_np,196,1
+full,_xzm_xzone_malloc_freelist_outlined,768,8
+full,_ZL32get_current_display_system_statev,3224,1
+full,__CFSearchStringROM,84,1
+full,__CFSearchStringROM,88,1
+full,iokit_user_client_trap,8,2
+full,-[IOGPUMetalDevice initWithAcceleratorPort:options:],964,1
+full,objc_msgSend,8,1
+seahorse,kevent_id,8,2
+deep,kevent_id,8,1
+deep,start_wqthread,0,1

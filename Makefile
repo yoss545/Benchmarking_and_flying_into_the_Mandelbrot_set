@@ -85,6 +85,28 @@ FLAGS_v4_interleaved = -O3 -DSPLIT=1
 SRC_v4_dynamic      = src/compute_v4_threads.c
 FLAGS_v4_dynamic    = -O3 -DSPLIT=2
 
+# v5_* : step 5, the GPU (Metal compute shader, src/compute_v5_metal.m).
+# gpu_f32: single precision; gpu_df: two floats per value (about 48 bits),
+# shader compiled with safe math; gpu_df_fastmath: the same with fast math
+# (side test); gpu_df_sloppy: cheaper, less exact double-float addition
+# (side test). cpu_f32: v4_dynamic in single precision, for comparison.
+METAL_LIBS := -framework Metal -framework Foundation
+VARIANTS   += v5_gpu_f32 v5_gpu_df v5_gpu_df_sloppy v5_gpu_df_fastmath v5_cpu_f32
+SRC_v5_gpu_f32      = src/compute_v5_metal.m
+FLAGS_v5_gpu_f32    = -O2 -fobjc-arc -DPREC=1
+LIBS_v5_gpu_f32     = $(METAL_LIBS)
+SRC_v5_gpu_df       = src/compute_v5_metal.m
+FLAGS_v5_gpu_df     = -O2 -fobjc-arc -DPREC=2
+LIBS_v5_gpu_df      = $(METAL_LIBS)
+SRC_v5_gpu_df_fastmath   = src/compute_v5_metal.m
+FLAGS_v5_gpu_df_fastmath = -O2 -fobjc-arc -DPREC=2 -DMATH_FAST
+LIBS_v5_gpu_df_fastmath  = $(METAL_LIBS)
+SRC_v5_gpu_df_sloppy     = src/compute_v5_metal.m
+FLAGS_v5_gpu_df_sloppy   = -O2 -fobjc-arc -DPREC=2 -DDF_SLOPPY
+LIBS_v5_gpu_df_sloppy    = $(METAL_LIBS)
+SRC_v5_cpu_f32      = src/compute_v5_cpu_f32.c
+FLAGS_v5_cpu_f32    = -O3 -DSPLIT=2
+
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive
@@ -101,13 +123,13 @@ define VARIANT_RULES
 build/compute_$(1).o: $$(SRC_$(1)) src/mandel.h | build
 	$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -DVARIANT_NAME='"$(1)"' -c $$< -o $$@
 bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(COMMON_OBJ) | bin
-	$$(CC) $$^ -o $$@ $$(SDL_LIBS) $$(IMG_LIBS) $$(LDLIBS)
+	$$(CC) $$^ -o $$@ $$(SDL_LIBS) $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/bench_$(1): build/bench.o build/compute_$(1).o $$(COMMON_OBJ) | bin
-	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
+	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/render_$(1): build/render.o build/compute_$(1).o $$(COMMON_OBJ) | bin
-	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
+	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/profile_$(1): build/profile.o build/compute_$(1).o $$(COMMON_OBJ) | bin
-	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LDLIBS)
+	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 	dsymutil $$@
 endef
 $(foreach v,$(VARIANTS),$(eval $(call VARIANT_RULES,$(v))))

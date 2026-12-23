@@ -1,4 +1,4 @@
 variant,view,width,height,maxiter,compute_ms,total_iter,inside_pixels,inside_iter_share,samples
-v4_interleaved,full,800,600,1000,9.852,82421362,78934,0.9577,209
-v4_interleaved,seahorse,800,600,2000,10.374,95065562,12864,0.2706,160
-v4_interleaved,deep,800,600,6000,98.019,1224755387,2954,0.0145,1258
+v4_interleaved,full,800,600,1000,12.455,82421362,78934,0.9577,329
+v4_interleaved,seahorse,800,600,2000,9.968,95065562,12864,0.2706,244
+v4_interleaved,deep,800,600,6000,96.019,1224755387,2954,0.0145,1853

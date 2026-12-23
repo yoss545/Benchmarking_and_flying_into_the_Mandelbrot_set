@@ -1,0 +1,10 @@
+view,iterations_M,simd_tile,iterations_with_simd_groups_M,useful_percent
+full,81.4,32x1,99.6,82
+full,81.4,16x2,,87
+full,81.4,8x4,,90
+seahorse,93.9,32x1,238.4,39
+seahorse,93.9,16x2,,42
+seahorse,93.9,8x4,,43
+deep,1223.6,32x1,1638.2,75
+deep,1223.6,16x2,,78
+deep,1223.6,8x4,,80

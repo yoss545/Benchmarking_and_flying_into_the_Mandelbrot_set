@@ -1,0 +1,26 @@
+view,symbol,offset,count
+full,map_images_nolock,5452,1
+full,objc_lookUpImpOrForward,64,1
+full,_kernelrpc_mach_vm_deallocate_trap,8,1
+full,mach_msg2_trap,8,8
+full,__open,8,1
+full,__open_nocancel,8,1
+full,__sysctl,8,1
+full,__close_nocancel,8,2
+full,__getdirentries64,8,2
+full,kevent_id,8,3
+full,__psynch_cvwait,8,1
+full,__rename,8,1
+full,__write_nocancel,8,1
+full,start_wqthread,0,1
+full,_ZNK5swift14TargetMetadataINS_9InProcessEE47isCanonicalStaticallySpecializedGenericMetadataEv,0,1
+full,_xzm_xzone_malloc_freelist_outlined,768,3
+full,iokit_user_client_trap,8,2
+full,_dispatch_alloc_continuation_alloc,44,1
+full,objc_msgSend,8,1
+full,_ZN20AGCDeserializedReply11deserializeEPKvm,48,1
+full,?,0,1
+full,?,0,1
+seahorse,kevent_id,8,2
+deep,iokit_user_client_trap,8,1
+deep,-[AGXG16GFamilyCommandBuffer dealloc],36,1
