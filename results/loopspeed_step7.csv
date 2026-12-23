@@ -1,0 +1,7 @@
+loop,ns_per_iteration,cycles_per_iteration
+C -O3 (compiler loop),1.7531,7.42
+asm v1 (straight translation),1.9878,8.73
+asm v1b (v1 without the fmov),1.8259,7.72
+asm v2 (hand-tuned: carries 2x and 2y),1.6742,7.32
+asm v3 (hand-tuned: carries 2y; y' = x*2y + y0),1.5923,6.95
+asm v4 (v3 rotated: test at the bottom, one branch),1.6145,7.07

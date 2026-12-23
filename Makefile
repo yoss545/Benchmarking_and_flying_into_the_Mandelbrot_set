@@ -12,6 +12,7 @@
 #   SRC_name   = src/compute_<x>.c
 #   FLAGS_name = <compiler flags for the compute file>
 
+.DEFAULT_GOAL := all
 CC      := clang
 BREW    := $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
 CFLAGS  := -std=c17 -g -Wall -Wextra -I src -I $(BREW)/include
@@ -127,6 +128,30 @@ FLAGS_v6_c_nofma_O0  = -O0 -ffp-contract=off
 SRC_v6_c_nofma_O3    = src/compute_v0_naive.c
 FLAGS_v6_c_nofma_O3  = -O3 -ffp-contract=off
 
+# v7_* : step 7, the baseline's iteration loop in hand-written ARM64
+# assembler (src/mandel_loop_v7.S); the rest is C at -O3.
+# asm1: straight translation; asm2, asm3: hand-tuned (shorter dependency
+# chain; asm2 carries 2x and 2y, asm3 only 2y).
+VARIANTS   += v7_asm1 v7_asm2 v7_asm3
+SRC_v7_asm1     = src/compute_v7_asm.c
+FLAGS_v7_asm1   = -O3 -DASM=1
+EXTRA_v7_asm1   = build/mandel_loop_v7.o
+SRC_v7_asm2     = src/compute_v7_asm.c
+FLAGS_v7_asm2   = -O3 -DASM=2
+EXTRA_v7_asm2   = build/mandel_loop_v7.o
+SRC_v7_asm3     = src/compute_v7_asm.c
+FLAGS_v7_asm3   = -O3 -DASM=3
+EXTRA_v7_asm3   = build/mandel_loop_v7.o
+
+build/mandel_loop_v7.o: src/mandel_loop_v7.S | build
+	$(CC) -c $< -o $@
+
+# step 7 side tests: instruction latencies and cycles per loop iteration
+bin/latency: tools/latency.c tools/latency.S build/palette.o build/png_save.o | bin
+	$(CC) $(CFLAGS) -O2 $^ -o $@ $(IMG_LIBS) $(LDLIBS)
+bin/loopspeed: tools/loopspeed.c tools/latency.S build/mandel_loop_v7.o build/palette.o build/png_save.o | bin
+	$(CC) $(CFLAGS) -O3 $^ -o $@ $(IMG_LIBS) $(LDLIBS)
+
 # ------------------------------------------------------------------------
 COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive
@@ -142,13 +167,13 @@ build/%.o: src/%.c src/mandel.h | build
 define VARIANT_RULES
 build/compute_$(1).o: $$(SRC_$(1)) src/mandel.h | build
 	$$(if $$(RUST_$(1)),VARIANT_NAME=$(1) $$(RUSTC) --edition 2021 --crate-type=staticlib -g $$(RUST_$(1)) $$< -o $$@,$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -DVARIANT_NAME='"$(1)"' -c $$< -o $$@)
-bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(COMMON_OBJ) | bin
+bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(SDL_LIBS) $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
-bin/bench_$(1): build/bench.o build/compute_$(1).o $$(COMMON_OBJ) | bin
+bin/bench_$(1): build/bench.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
-bin/render_$(1): build/render.o build/compute_$(1).o $$(COMMON_OBJ) | bin
+bin/render_$(1): build/render.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
-bin/profile_$(1): build/profile.o build/compute_$(1).o $$(COMMON_OBJ) | bin
+bin/profile_$(1): build/profile.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 	dsymutil $$@
 endef

@@ -1,0 +1,13 @@
+instruction,ns,cycles
+add (integer),0.2359,1.00
+fadd,0.4937,2.09
+fmul,0.7040,2.98
+fmadd,0.7218,3.06
+fnmsub,0.7048,2.99
+fmov d0,d0,0.4613,1.96
+fmov d3,d0 + fmov d0,d3 (per move),0.4561,1.93
+fmadd via addend,0.7165,3.04
+fnmsub via addend,0.7074,3.00
+chain of compiler loop (5 insns; per insn),0.6104,2.59
+chain of v2 loop (4 insns; per insn),0.6551,2.78
+clock_GHz,4.238,

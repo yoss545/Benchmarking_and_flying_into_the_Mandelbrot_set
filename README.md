@@ -67,6 +67,7 @@ Palettes: 0 Ultra Fractal, 1 Fire, 2 Ocean, 3 Twilight, 4 Electric, 5 Greyscale.
 | `v6_rust_O0`, `v6_rust_O3` | the baseline translated to Rust (`rust/compute_v6_rust.rs`), opt-level 0 (with debug assertions, like `cargo build`) and opt-level 3 (like `cargo build --release`), linked into the same front ends |
 | `v6_rust_fma_O0`, `v6_rust_fma_O3` | the same with `mul_add` wherever clang fuses multiply and add (`--cfg fma`) |
 | `v6_c_nofma_O0`, `v6_c_nofma_O3` | the C baseline with `-ffp-contract=off` (no fused multiply-add) |
+| `v7_asm1`, `v7_asm2`, `v7_asm3` | the baseline with its iteration loop in ARM64 assembler (`src/mandel_loop_v7.S`, called from `src/compute_v7_asm.c` at `-O3`): straight translation; hand-tuned carrying 2x and 2y; hand-tuned carrying 2y (fastest) |
 
 Only generic optimizations are allowed: nothing that exploits the shape of the
 Mandelbrot set. `make pictures` checks that every variant draws the same pixels
@@ -217,3 +218,30 @@ chain, 12% faster. Rust without `mul_add` draws exactly the pictures of C with
 `-ffp-contract=off` (`results/pictures_nofma_step6.csv`); with `mul_add` it
 draws exactly the C baseline. Unoptimized, Rust does not inline its small
 functions (`mul_add`, the helper for x*x+y*y), so `mul_add` costs a call each.
+
+
+Step 7, the iteration loop in hand-written assembler (one pixel, one core,
+double, bit-identical pictures; mains power, median of 5 rounds of 5 runs,
+alternating, data in `results/bench_step7.csv`):
+
+| variant | instructions / iteration | full ms | seahorse ms | deep ms | deep vs -O3 |
+|---|---|---|---|---|---|
+| v0_naive (C `-O0`) | 45 | 407 | 474 | 6035 | +173% |
+| v2_O3_generic (C `-O3`) | 12 | 142 | 168 | 2211 | 0 |
+| v7_asm1 (straight translation) | 13 | 165 | 194 | 2500 | +13.1% |
+| v7_asm2 (carries 2x and 2y) | 14 | 142 | 166 | 2128 | -3.2% |
+| v7_asm3 (carries 2y) | 11 | 134 | 155 | 2004 | -9.6% |
+
+The loop is limited by its dependency chain, not by the number of
+instructions. Measured latencies on the M4 (`results/latency_step7.csv`,
+`make bin/latency`): fadd 2 cycles, fmul and fused multiply-add 3, a register
+move between floating-point registers 2 (it is not free). The straight
+translation copies x with an extra `fmov` and loses 13%. The compiler's chain
+over two iterations is 2x (fadd) -> y (fmadd) -> y*y (fmul) -> x*x - y*y
+(fnmsub) -> + x0 (fadd). `v7_asm3` computes y' = x * (2y) + y0 instead of
+(2x) * y + y0: the exact product is the same, so the result is bit-identical,
+but the doubling moves to y, where it is not on the chain. Measured without any
+per-pixel work (`results/loopspeed_step7.csv`, `make bin/loopspeed`): 7.5 cycles
+per iteration for the compiler's loop, 7.0 for `v7_asm3`; the chain alone would
+allow 5.5, the rest is lost in the core's scheduling. Rotating the loop to one
+branch per iteration (v4 in the side test) does not help.
