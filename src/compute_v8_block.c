@@ -196,15 +196,24 @@ typedef struct {
 typedef struct Job {
     const View *v;
     float *out;
-    atomic_int next_row;
+    atomic_long next_px;
 } Job;
 
-static int take_rows(Src *s)        /* dynamic: one row at a time */
+#ifndef CHUNK
+#define CHUNK 1                     /* rows per hand-out                */
+#endif
+#ifndef CHUNK_PX
+#define CHUNK_PX 0                  /* >0: pixels per hand-out instead  */
+#endif
+
+static int take_rows(Src *s)        /* dynamic: CHUNK rows at a time */
 {
-    int r = atomic_fetch_add_explicit(&s->job->next_row, 1, memory_order_relaxed);
-    if (r >= s->v->h) return 0;
-    s->next = (long)r * s->v->w;
-    s->end = s->next + s->v->w;
+    const long total = (long)s->v->w * s->v->h;
+    const long chunk = CHUNK_PX > 0 ? CHUNK_PX : (long)CHUNK * s->v->w;
+    long p = atomic_fetch_add_explicit(&s->job->next_px, chunk, memory_order_relaxed);
+    if (p >= total) return 0;
+    s->next = p;
+    s->end = p + chunk < total ? p + chunk : total;
     return 1;
 }
 #endif
@@ -305,7 +314,7 @@ void mandel_compute(const View *v, float *out)
 {
 #if THREADS
     Job job = { .v = v, .out = out };
-    atomic_init(&job.next_row, 0);
+    atomic_init(&job.next_px, 0);
     int T = thread_count();
     Src src[MAX_THREADS];
     pthread_t th[MAX_THREADS];

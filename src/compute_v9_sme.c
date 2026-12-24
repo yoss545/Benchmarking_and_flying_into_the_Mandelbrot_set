@@ -187,7 +187,7 @@ void mandel_compute(const View *v, float *out)
 {
 #if V9_THREADS
     Job job = { .v = v, .out = out };
-    atomic_init(&job.next_row, 0);
+    atomic_init(&job.next_px, 0);
     int T = thread_count();
     const char *e = getenv("MANDEL_SME_QOS");
     sme_qos = e && e[0] == 'E';
@@ -209,7 +209,7 @@ void mandel_compute(const View *v, float *out)
     for (int t = 1; t < T; t++) pthread_join(th[t], NULL);
 #else
     Job job = { .v = v, .out = out };
-    atomic_init(&job.next_row, 0);
+    atomic_init(&job.next_px, 0);
     Src src = { .v = v, .out = out, .next = 0, .end = 0, .job = &job, .t = 0 };
     run_sme(&src);
 #endif

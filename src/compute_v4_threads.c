@@ -8,8 +8,10 @@
  *   SPLIT=1  fixed interleaved: thread t gets rows t, t+T, t+2T, ...
  *   SPLIT=2  dynamic:           a shared counter hands out CHUNK rows
  *                               to whichever thread asks next
+ *                               (-DCHUNK_PX=n: n pixels instead, which
+ *                               may be less than a row; side test)
  *
- * The kernel asks for more rows through next_rows() whenever a lane is
+ * The kernel asks for more rows through next_pixels() whenever a lane is
  * free, so lanes keep running across row boundaries. The number of
  * threads is the number of cores, or MANDEL_THREADS if set.
  *
@@ -31,6 +33,9 @@
 #ifndef CHUNK
 #define CHUNK 1                     /* rows per hand-out (dynamic)      */
 #endif
+#ifndef CHUNK_PX
+#define CHUNK_PX 0                  /* >0: pixels per hand-out instead  */
+#endif
 #define VECS 4
 #define BLOCK 8
 #define LANES (2 * VECS)
@@ -44,34 +49,37 @@ typedef struct {
     const View *v;
     float *out;
     int nthreads;
-    atomic_int next_row;            /* dynamic: next row to hand out    */
+    atomic_long next_px;            /* dynamic: next pixel to hand out  */
 } Job;
 
 typedef struct {
     Job *job;
     int t;                          /* thread number                    */
-    int calls;                      /* how often next_rows() was called */
+    int calls;                      /* how often next_pixels() was called */
     pthread_t th;
 } Worker;
 
-/* Give the worker its next range of rows [*r0, *r1); 0 if none left. */
-static int next_rows(Worker *w, int *r0, int *r1)
+/* Give the worker its next range of pixels [*p0, *p1); 0 if none left. */
+static int next_pixels(Worker *w, long *p0, long *p1)
 {
-    const int h = w->job->v->h, T = w->job->nthreads, t = w->t;
+    const int h = w->job->v->h, W = w->job->v->w, T = w->job->nthreads, t = w->t;
+    const long total = (long)W * h;
     int c = w->calls++;
 #if SPLIT == 0
     if (c > 0) return 0;
-    *r0 = (int)((long)h * t / T);
-    *r1 = (int)((long)h * (t + 1) / T);
+    *p0 = (long)h * t / T * W;
+    *p1 = (long)h * (t + 1) / T * W;
 #elif SPLIT == 1
-    *r0 = t + c * T;
-    *r1 = *r0 + 1;
+    *p0 = (long)(t + c * T) * W;
+    *p1 = *p0 + W;
 #else
     (void)t; (void)T; (void)c;
-    *r0 = atomic_fetch_add_explicit(&w->job->next_row, CHUNK, memory_order_relaxed);
-    *r1 = *r0 + CHUNK < h ? *r0 + CHUNK : h;
+    const long chunk = CHUNK_PX > 0 ? CHUNK_PX : (long)CHUNK * W;
+    *p0 = atomic_fetch_add_explicit(&w->job->next_px, chunk, memory_order_relaxed);
+    *p1 = *p0 + chunk;
 #endif
-    return *r0 < h && *r0 < *r1;
+    if (*p1 > total) *p1 = total;
+    return *p0 < *p1;
 }
 
 static inline float finish(double x, double y, int n, int maxiter)
@@ -83,7 +91,7 @@ static inline float finish(double x, double y, int n, int maxiter)
 }
 
 /* The step 3 kernel; only the pixel source changed: pixels come from
- * row ranges handed out by next_rows() instead of 0 .. w*h-1. */
+ * pixel ranges handed out by next_pixels() instead of 0 .. w*h-1. */
 static void *worker(void *arg)
 {
     Worker *wk = arg;
@@ -91,7 +99,7 @@ static void *worker(void *arg)
     float *out = wk->job->out;
     const int maxiter = v->maxiter;
     long next = 0, end = 0;         /* pixels still to hand to lanes    */
-    int r0, r1;
+    long p0, p1;
 
     double x[LANES], y[LANES], cx[LANES], cy[LANES];
     double zx[LANES], zy[LANES];
@@ -119,9 +127,9 @@ static void *worker(void *arg)
                 out[id[k]] = finish(zx[k], zy[k], (int)n[k], maxiter);
                 id[k] = -1; n[k] = maxiter;
             }
-            if (next == end && next_rows(wk, &r0, &r1)) {
-                next = (long)r0 * v->w;
-                end = (long)r1 * v->w;
+            if (next == end && next_pixels(wk, &p0, &p1)) {
+                next = p0;
+                end = p1;
             }
             if (next < end) {
                 id[k] = next;
@@ -180,7 +188,7 @@ static int thread_count(void)
 void mandel_compute(const View *v, float *out)
 {
     Job job = { .v = v, .out = out, .nthreads = thread_count() };
-    atomic_init(&job.next_row, 0);
+    atomic_init(&job.next_px, 0);
     Worker w[MAX_THREADS];
     for (int t = 0; t < job.nthreads; t++)
         w[t] = (Worker){ .job = &job, .t = t, .calls = 0 };
