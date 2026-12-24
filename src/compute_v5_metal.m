@@ -19,6 +19,15 @@
  *
  * Generic technique: a data-parallel kernel on the GPU, plus extended
  * precision by float-float arithmetic. Nothing Mandelbrot-specific.
+ *
+ * Open point 4 (-DKB=n, n > 0): step 8's method on the GPU. Each thread
+ * first runs blocks of n iterations "bare", with the escape test and
+ * the counting left out, and tests once at the end of each block. If the
+ * pixel finished inside the block (or within n of maxiter), it goes back
+ * to the z saved at the block start and continues with the normal loop,
+ * which gives exactly step 5's count and final z. The bare iterations
+ * are written with the same expressions as the normal loop, so the
+ * pictures stay identical to step 5's (checked, not just intended).
  */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -30,6 +39,9 @@
 
 #ifndef PREC
 #define PREC 1
+#endif
+#ifndef KB
+#define KB 0                   /* > 0: bare blocks of KB iterations */
 #endif
 #ifndef VARIANT_NAME
 #define VARIANT_NAME "v5_metal"
@@ -63,6 +75,37 @@ kernel void mandel_f32(constant Params &p [[buffer(0)]],
     float x = 0.0f, y = 0.0f, r2 = 0.0f;
     int n = 0;
     while (n < p.maxiter) {
+        float xx = x * x, yy = y * y;
+        r2 = xx + yy;
+        if (r2 > p.bail) break;
+        y = 2.0f * x * y + c_im;
+        x = xx - yy + c_re;
+        n++;
+    }
+    out[gid.y * p.w + gid.x] = smooth(x * x + y * y, n, p.maxiter);
+}
+
+/* ---- single precision, bare blocks of KB iterations ----------------- */
+kernel void mandel_f32_block(constant Params &p [[buffer(0)]],
+                             device float *out [[buffer(1)]],
+                             uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= uint(p.w) || gid.y >= uint(p.h)) return;
+    float c_re = p.cx_hi + (float(gid.x) - p.w * 0.5f + 0.5f) * p.sc_hi;
+    float c_im = p.cy_hi - (float(gid.y) - p.h * 0.5f + 0.5f) * p.sc_hi;
+    float x = 0.0f, y = 0.0f, r2 = 0.0f;
+    int n = 0;
+    while (n + KB <= p.maxiter) {                   /* bare blocks        */
+        float sx = x, sy = y;
+        for (int k = 0; k < KB; k++) {
+            float xx = x * x, yy = y * y;
+            y = 2.0f * x * y + c_im;
+            x = xx - yy + c_re;
+        }
+        float xx = x * x, yy = y * y;
+        if (!(xx + yy <= p.bail)) { x = sx; y = sy; break; }  /* NaN too */
+        n += KB;
+    }
+    while (n < p.maxiter) {                         /* step 5's loop      */
         float xx = x * x, yy = y * y;
         r2 = xx + yy;
         if (r2 > p.bail) break;
@@ -124,6 +167,41 @@ kernel void mandel_df(constant Params &p [[buffer(0)]],
     }
     out[gid.y * p.w + gid.x] = smooth(x.x * x.x + y.x * y.x, n, p.maxiter);
 }
+
+/* ---- double-float, bare blocks of KB iterations ---------------------- */
+kernel void mandel_df_block(constant Params &p [[buffer(0)]],
+                            device float *out [[buffer(1)]],
+                            uint2 gid [[thread_position_in_grid]]) {
+    if (gid.x >= uint(p.w) || gid.y >= uint(p.h)) return;
+    float2 sc = float2(p.sc_hi, p.sc_lo);
+    float2 c_re = df_add(float2(p.cx_hi, p.cx_lo),
+                         df_mulf(sc, float(gid.x) - p.w * 0.5f + 0.5f));
+    float2 c_im = df_add(float2(p.cy_hi, p.cy_lo),
+                         df_mulf(sc, -(float(gid.y) - p.h * 0.5f + 0.5f)));
+    float2 x = float2(0.0f), y = float2(0.0f);
+    int n = 0;
+    while (n + KB <= p.maxiter) {                   /* bare blocks        */
+        float2 sx = x, sy = y;
+        for (int k = 0; k < KB; k++) {
+            float2 xx = df_mul(x, x), yy = df_mul(y, y);
+            float2 xy = df_mul(x, y);
+            x = DF_ADD(DF_ADD(xx, -yy), c_re);
+            y = DF_ADD(xy * 2.0f, c_im);
+        }
+        float2 xx = df_mul(x, x), yy = df_mul(y, y);
+        if (!(xx.x + yy.x <= p.bail)) { x = sx; y = sy; break; }
+        n += KB;
+    }
+    while (n < p.maxiter) {                         /* step 5's loop      */
+        float2 xx = df_mul(x, x), yy = df_mul(y, y);
+        if (xx.x + yy.x > p.bail) break;
+        float2 xy = df_mul(x, y);
+        x = DF_ADD(DF_ADD(xx, -yy), c_re);
+        y = DF_ADD(xy * 2.0f, c_im);
+        n++;
+    }
+    out[gid.y * p.w + gid.x] = smooth(x.x * x.x + y.x * y.x, n, p.maxiter);
+}
 );
 
 static id<MTLDevice> dev;
@@ -152,10 +230,11 @@ static void setup(void)
     opt.mathMode = MTLMathModeSafe;
 #endif
 #ifdef DF_SLOPPY
-    opt.preprocessorMacros = @{ @"DF_ADD" : @"df_add_sloppy" };
+    NSString *dfadd = @"df_add_sloppy";
 #else
-    opt.preprocessorMacros = @{ @"DF_ADD" : @"df_add" };
+    NSString *dfadd = @"df_add";
 #endif
+    opt.preprocessorMacros = @{ @"DF_ADD" : dfadd, @"KB" : @(KB > 0 ? KB : 1) };
     NSError *err = nil;
     NSString *src = [NSString stringWithUTF8String:shader_src];
     if (getenv("MANDEL_COLD"))       /* unique text: bypass the shader cache */
@@ -164,7 +243,9 @@ static void setup(void)
                                            options:opt error:&err];
     if (!lib) { fprintf(stderr, "shader: %s\n", err.localizedDescription.UTF8String); exit(1); }
     double t2 = now_sec();
-    id<MTLFunction> fn = [lib newFunctionWithName:(PREC == 2 ? @"mandel_df" : @"mandel_f32")];
+    NSString *kname = PREC == 2 ? @"mandel_df" : @"mandel_f32";
+    if (KB > 0) kname = [kname stringByAppendingString:@"_block"];
+    id<MTLFunction> fn = [lib newFunctionWithName:kname];
     kpipe = [dev newComputePipelineStateWithFunction:fn error:&err];
     if (!kpipe) { fprintf(stderr, "pipeline: %s\n", err.localizedDescription.UTF8String); exit(1); }
     double t3 = now_sec();

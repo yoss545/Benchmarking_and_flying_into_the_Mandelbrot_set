@@ -198,6 +198,17 @@ FLAGS_v12_f32_block        = -O3 $(V12_BEST)
 SRC_v12_f32_block_threads  = src/compute_v12_f32_block.c
 FLAGS_v12_f32_block_threads = -O3 $(V12_BEST) -DTHREADS=1
 
+# v13_* : open point 4, step 8's method on the GPU (src/compute_v5_metal.m
+# -DKB=n): bare blocks of n iterations, one test per block; same pictures
+# as v5_gpu_f32 / v5_gpu_df
+VARIANTS   += v13_gpu_f32_block v13_gpu_df_block
+SRC_v13_gpu_f32_block    = src/compute_v5_metal.m
+FLAGS_v13_gpu_f32_block  = -O2 -fobjc-arc -DPREC=1 -DKB=4
+LIBS_v13_gpu_f32_block   = $(METAL_LIBS)
+SRC_v13_gpu_df_block     = src/compute_v5_metal.m
+FLAGS_v13_gpu_df_block   = -O2 -fobjc-arc -DPREC=2 -DKB=4
+LIBS_v13_gpu_df_block    = $(METAL_LIBS)
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
