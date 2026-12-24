@@ -270,3 +270,33 @@ finished, the block is repeated from the saved z with step 3's loop.
 Loop alone (`results/blockspeed_step8.csv`): 0.81 cycles per pixel-iteration
 for the bare block, 1.67 for step 3's loop. Block length and pixel count
 sweep: `results/sweep_step8.csv` (`tools/sweep_step8.sh`).
+
+Step 9, the M4's matrix unit (SME2, double precision; bit-identical pictures;
+mains power, median of 5 rounds of 5 runs, alternating, data in
+`results/bench_step9.csv`, `tools/bench_step9.sh`):
+
+| variant | full ms | seahorse ms | deep ms | deep vs step 8 |
+|---|---|---|---|---|
+| v8_asm (step 8, one core) | 23.1 | 42.9 | 269 | 0 |
+| v9_sme (one thread, 128 pixels, blocks of 16) | 40.7 | 51.4 | 265 | -1.4% |
+| v9_sme_threads, 2 threads | 26.8 | 32.7 | 168 | |
+| v9_sme_threads, 4 threads | 18.7 | 20.5 | 111 | |
+| v9_sme_threads, 10 threads | 13.7 | 14.0 | 94.3 | +127% vs v8_threads |
+| v8_threads (step 8, all cores) | 3.8 | 6.8 | 41.5 | 0 |
+| v9_mix, 1 SME thread on an E core + 9 NEON | 3.8 | 6.6 | 40.2 | -3.1% |
+| v9_mix, 1 SME + 9 NEON (any core) | 4.3 | 7.5 | 42.0 | +1.2% |
+
+The iteration runs in the ZA array (`tools/gen_sme_v9.py` writes
+`src/mandel_sme_v9.S` and explains it): multiply-adds into ZA on groups of
+4 vectors (32 doubles), with x negated so that every result has the
+baseline's rounding. Results must be moved back from ZA to registers to be
+used again, and these moves are the limit. The loop alone runs at 0.56
+cycles per pixel-iteration (step 8's NEON loop: 0.81), but the C code
+around it (escaped pixels, new pixels, careful repeats) costs more than on
+NEON. Getting any result from the matrix unit back to the core takes about
+100 cycles, so the SME loop runs 16 blocks without looking at results, and
+C then finds the pixels that escaped. There is only one matrix unit for the
+whole chip (`results/sme_units_step9.csv`); more threads help only because
+one thread cannot keep it busy. Instruction speeds:
+`results/sme_speed_step9.csv` (`make bin/sme_speed`); settings sweep:
+`results/sweep_step9.csv` (`tools/sweep_step9.sh`).

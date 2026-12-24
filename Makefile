@@ -168,6 +168,30 @@ SRC_v8_threads      = src/compute_v8_block.c
 FLAGS_v8_threads    = -O3 $(V8_BEST) -DASM_BARE -DTHREADS=1
 EXTRA_v8_threads    = build/mandel_block_v8.o
 
+# v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
+#   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
+#   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
+#   v9_mix          1 thread on SME, the others step 8's NEON loop
+#                   (MANDEL_SME_THREADS changes the number)
+VARIANTS   += v9_sme v9_sme_threads v9_mix
+V9_BEST    := -DGROUPS=4 -DKB=16
+V9_OBJ     := build/mandel_sme_v9.o build/mandel_block_v8.o
+SRC_v9_sme          = src/compute_v9_sme.c
+FLAGS_v9_sme        = -O3 $(V9_BEST)
+EXTRA_v9_sme        = $(V9_OBJ)
+SRC_v9_sme_threads  = src/compute_v9_sme.c
+FLAGS_v9_sme_threads = -O3 $(V9_BEST) -DTHREADS=1
+EXTRA_v9_sme_threads = $(V9_OBJ)
+SRC_v9_mix          = src/compute_v9_sme.c
+FLAGS_v9_mix        = -O3 $(V9_BEST) -DTHREADS=1 -DSME_DEFAULT=1
+EXTRA_v9_mix        = $(V9_OBJ)
+SME_ARCH   := -march=armv9-a+sme2+sme-f64f64
+
+src/mandel_sme_v9.S: tools/gen_sme_v9.py
+	python3 $< $@
+build/mandel_sme_v9.o: src/mandel_sme_v9.S | build
+	$(CC) $(SME_ARCH) -c $< -o $@
+
 build/mandel_block_v8.o: src/mandel_block_v8.S | build
 	$(CC) $(V8_BEST) -c $< -o $@
 build/mandel_careful_v8.o: src/mandel_careful_v8.S | build
@@ -176,6 +200,9 @@ build/mandel_careful_v8.o: src/mandel_careful_v8.S | build
 # step 7 side tests: instruction latencies and cycles per loop iteration
 bin/latency: tools/latency.c tools/latency.S build/palette.o build/png_save.o | bin
 	$(CC) $(CFLAGS) -O2 $^ -o $@ $(IMG_LIBS) $(LDLIBS)
+# step 9 side test: speed of single SME instructions and of whole iterations
+bin/sme_speed: tools/sme_speed.c tools/sme_speed.S tools/sme_speed_gen.inc tools/sme_speed_gen2.inc tools/sme_speed_gen3.inc | bin
+	$(CC) -O2 $(SME_ARCH) -Itools tools/sme_speed.c tools/sme_speed.S -o $@
 bin/loopspeed: tools/loopspeed.c tools/latency.S build/mandel_loop_v7.o build/palette.o build/png_save.o | bin
 	$(CC) $(CFLAGS) -O3 $^ -o $@ $(IMG_LIBS) $(LDLIBS)
 
