@@ -10,6 +10,8 @@ Writes results/pictures.csv and prints a table.
 
     --save DIR   also keep the PNGs of the variants given with --keep
     --keep a,b   (default: none) in DIR as <variant>_<view>.png
+    --append     keep the rows already in results/pictures.csv and only
+                 replace those for the same variant, reference and view
 
 For pictures that are not identical it also reports how much the
 smooth iteration value differs: median and 99th percentile over the
@@ -44,7 +46,7 @@ def render(variant, view, tmp):
     return f, rgb
 
 
-def main(variants, save=None, keep=()):
+def main(variants, save=None, keep=(), append=False):
     ref = variants[0]
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -76,6 +78,12 @@ def main(variants, save=None, keep=()):
                       f"{diff_inside:6d}  max diff {max_d:.3g}  median {med_d:.3g}  p99 {p99_d:.3g}  "
                       f">1 iter: {over1:6d}  colours differ: {diff_rgb:7d}")
     out = os.path.join(ROOT, "results", "pictures.csv")
+    if append and os.path.exists(out):
+        new = {(r["variant"], r["reference"], r["view"]) for r in rows}
+        with open(out, newline="") as fh:
+            old = [r for r in csv.DictReader(fh)
+                   if (r["variant"], r["reference"], r["view"]) not in new]
+        rows = old + rows
     with open(out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         w.writeheader()
@@ -90,4 +98,7 @@ if __name__ == "__main__":
         os.makedirs(save, exist_ok=True)
     if "--keep" in args:
         i = args.index("--keep"); keep = args[i + 1].split(","); del args[i:i + 2]
-    main(args, save, keep)
+    append = "--append" in args
+    if append:
+        args.remove("--append")
+    main(args, save, keep, append)

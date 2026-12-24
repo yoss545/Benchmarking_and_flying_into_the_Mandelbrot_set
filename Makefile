@@ -187,6 +187,17 @@ RUST_v10_rust_block_threads  = $(RUST_V10) --cfg block --cfg threads
 SRC_v8_block_threads         = src/compute_v8_block.c
 FLAGS_v8_block_threads       = -O3 $(V8_BEST) -DTHREADS=1
 
+# v12_* : open point 3, step 8's method (fewer tests) in single precision
+# on the CPU (src/compute_v12_f32_block.c); same pictures as v5_cpu_f32
+#   v12_f32_block          one core, 4 vectors = 16 pixels, blocks of 8
+#   v12_f32_block_threads  all cores, rows on demand
+VARIANTS   += v12_f32_block v12_f32_block_threads
+V12_BEST   := -DVECS=4 -DK=8
+SRC_v12_f32_block          = src/compute_v12_f32_block.c
+FLAGS_v12_f32_block        = -O3 $(V12_BEST)
+SRC_v12_f32_block_threads  = src/compute_v12_f32_block.c
+FLAGS_v12_f32_block_threads = -O3 $(V12_BEST) -DTHREADS=1
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
@@ -208,11 +219,15 @@ SME_ARCH   := -march=armv9-a+sme2+sme-f64f64
 
 src/mandel_sme_v9.S: tools/gen_sme_v9.py
 	python3 $< $@
-build/mandel_sme_v9.o: src/mandel_sme_v9.S | build
+build/mandel_sme_v9.o: src/mandel_sme_v9.S build/flags_sme_v9 | build
 	$(CC) $(SME_ARCH) -c $< -o $@
+build/flags_sme_v9: FORCE | build
+	$(call STAMP,$@,$(CC) $(SME_ARCH))
 
-build/mandel_block_v8.o: src/mandel_block_v8.S | build
+build/mandel_block_v8.o: src/mandel_block_v8.S build/flags_block_v8 | build
 	$(CC) $(V8_BEST) -c $< -o $@
+build/flags_block_v8: FORCE | build
+	$(call STAMP,$@,$(CC) $(V8_BEST))
 build/mandel_careful_v8.o: src/mandel_careful_v8.S | build
 	$(CC) -c $< -o $@
 
@@ -237,9 +252,19 @@ build bin results:
 build/%.o: src/%.c src/mandel.h | build
 	$(CC) $(CFLAGS) $(FRONT_OPT) -c $< -o $@
 
+# Rebuild when the flags change, not only the sources: every object has a
+# stamp file with its compile command, rewritten only when that changes.
+# C objects also list the files they include (-MMD, build/*.d).
+.PHONY: FORCE
+FORCE:
+STAMP = @echo "$(2)" > $(1).new; cmp -s $(1).new $(1) || cp $(1).new $(1)
+-include build/*.d
+
 define VARIANT_RULES
-build/compute_$(1).o: $$(SRC_$(1)) src/mandel.h | build
-	$$(if $$(RUST_$(1)),VARIANT_NAME=$(1) $$(RUSTC) --edition 2021 --crate-type=staticlib -g $$(RUST_$(1)) $$< -o $$@,$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -DVARIANT_NAME='"$(1)"' -c $$< -o $$@)
+build/flags_$(1): FORCE | build
+	$$(call STAMP,$$@,$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) $$(RUSTC) $$(RUST_$(1)))
+build/compute_$(1).o: $$(SRC_$(1)) src/mandel.h build/flags_$(1) | build
+	$$(if $$(RUST_$(1)),VARIANT_NAME=$(1) $$(RUSTC) --edition 2021 --crate-type=staticlib -g $$(RUST_$(1)) $$< -o $$@,$$(CC) $$(CFLAGS) $$(FLAGS_$(1)) -MMD -MF build/compute_$(1).d -DVARIANT_NAME='"$(1)"' -c $$< -o $$@)
 bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(SDL_LIBS) $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/bench_$(1): build/bench.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
