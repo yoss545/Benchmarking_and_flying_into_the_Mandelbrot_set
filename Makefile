@@ -242,6 +242,14 @@ FLAGS_v15_chain          = -O3
 SRC_v8_block_longchain   = src/compute_v8_block.c
 FLAGS_v8_block_longchain = -O3 $(V8_BEST) -DLONGCHAIN
 
+# v16_* : open point 7, the cheaper double-float addition (df_add_sloppy,
+# side test of step 5) with fewer tests (bare blocks of 4, as in step 13);
+# same pictures as v5_gpu_df_sloppy
+VARIANTS   += v16_gpu_df_sloppy_block
+SRC_v16_gpu_df_sloppy_block   = src/compute_v5_metal.m
+FLAGS_v16_gpu_df_sloppy_block = -O2 -fobjc-arc -DPREC=2 -DDF_SLOPPY -DKB=4
+LIBS_v16_gpu_df_sloppy_block  = $(METAL_LIBS)
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand

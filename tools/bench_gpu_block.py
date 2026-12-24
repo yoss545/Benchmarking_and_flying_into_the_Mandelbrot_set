@@ -43,20 +43,34 @@ def run(path):
     return out
 
 
-def main(rounds):
-    path = os.path.join(ROOT, "results", "bench_gpu_block.csv")
+def main(rounds, builds=BUILDS, csvname="bench_gpu_block.csv"):
+    path = os.path.join(ROOT, "results", csvname)
     new = not os.path.exists(path)
     with open(path, "a", newline="") as fh:
         w = csv.writer(fh)
         if new:
             w.writerow(["variant", "round", "view", "runs", "wall_median_ms", "gpu_median_ms"])
         for r in range(1, rounds + 1):
-            for name, exe in BUILDS:
+            for name, exe in builds:
                 for v, (wall, gpu) in run(exe).items():
                     w.writerow([name, r, v, RUNS, wall, gpu if gpu == "" else f"{gpu:.3f}"])
             fh.flush()
             print("round", r, "done", file=sys.stderr)
 
 
+# open point 7: the cheaper double-float addition (DF_SLOPPY), with and
+# without fewer tests:  python3 tools/bench_gpu_block.py 5 --sloppy
+SLOPPY = [("v5_gpu_df", "bin/bench_v5_gpu_df"),
+          ("v13_gpu_df_block", "bin/bench_v13_gpu_df_block"),
+          ("v5_gpu_df_sloppy", "bin/bench_v5_gpu_df_sloppy"),
+          ("gpu_dfs_kb4", G + "gpu_dfs_kb4"), ("gpu_dfs_kb8", G + "gpu_dfs_kb8"),
+          ("gpu_dfs_kb16", G + "gpu_dfs_kb16"),
+          ("v8_threads", "bin/bench_v8_threads")]
+
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 5)
+    args = [a for a in sys.argv[1:] if a != "--sloppy"]
+    rounds = int(args[0]) if args else 5
+    if "--sloppy" in sys.argv:
+        main(rounds, SLOPPY, "bench_gpu_sloppy.csv")
+    else:
+        main(rounds)
