@@ -209,6 +209,30 @@ SRC_v13_gpu_df_block     = src/compute_v5_metal.m
 FLAGS_v13_gpu_df_block   = -O2 -fobjc-arc -DPREC=2 -DKB=4
 LIBS_v13_gpu_df_block    = $(METAL_LIBS)
 
+# v14_* : open point 5, step 9's method (matrix unit) in single precision
+# (src/compute_v14_sme_f32.c, src/mandel_sme_v14.S from gen_sme_v9.py --f32);
+# same pictures as v12_f32_block and v5_cpu_f32
+#   v14_sme_f32          one thread
+#   v14_sme_f32_threads  SME on all threads, rows on demand
+#   v14_mix              1 thread on SME, the others step 12's NEON float loop
+VARIANTS   += v14_sme_f32 v14_sme_f32_threads v14_mix
+V14_BEST   := -DGROUPS=4 -DKB=8 -DMAXB=16
+V14_OBJ    := build/mandel_sme_v14.o
+SRC_v14_sme_f32           = src/compute_v14_sme_f32.c
+FLAGS_v14_sme_f32         = -O3 $(V14_BEST)
+EXTRA_v14_sme_f32         = $(V14_OBJ)
+SRC_v14_sme_f32_threads   = src/compute_v14_sme_f32.c
+FLAGS_v14_sme_f32_threads = -O3 $(V14_BEST) -DTHREADS=1
+EXTRA_v14_sme_f32_threads = $(V14_OBJ)
+SRC_v14_mix               = src/compute_v14_sme_f32.c
+FLAGS_v14_mix             = -O3 $(V14_BEST) -DTHREADS=1 -DSME_DEFAULT=1
+EXTRA_v14_mix             = $(V14_OBJ)
+
+src/mandel_sme_v14.S: tools/gen_sme_v9.py
+	python3 $< --f32 $@
+build/mandel_sme_v14.o: src/mandel_sme_v14.S build/flags_sme_v9 | build
+	$(CC) $(SME_ARCH) -c $< -o $@
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
