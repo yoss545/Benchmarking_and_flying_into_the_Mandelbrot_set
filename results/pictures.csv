@@ -170,3 +170,9 @@ v14_mix,v0_naive,seahorse,480000,463448,1982,1.78e+03,103559,0.000328,551,62575
 v14_sme_f32,v0_naive,deep,480000,480000,2954,3.37e+03,479715,519,2.55e+03,476819
 v14_sme_f32_threads,v0_naive,deep,480000,480000,2954,3.37e+03,479715,519,2.55e+03,476819
 v14_mix,v0_naive,deep,480000,480000,2954,3.37e+03,479715,519,2.55e+03,476819
+v15_chain,v0_naive,full,480000,0,0,0,0,0,0,0
+v8_block_longchain,v0_naive,full,480000,0,0,0,0,0,0,0
+v15_chain,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v8_block_longchain,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+v15_chain,v0_naive,deep,480000,0,0,0,0,0,0,0
+v8_block_longchain,v0_naive,deep,480000,0,0,0,0,0,0,0

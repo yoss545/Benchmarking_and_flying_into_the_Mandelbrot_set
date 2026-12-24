@@ -30,7 +30,10 @@
  *        -DASM_BARE: the bare blocks in assembler (src/mandel_block_v8.S),
  *        -DASM_CAREFUL: the careful blocks in assembler
  *        (src/mandel_careful_v8.S, VECS=4), -DNOBARE: careful blocks only,
- *        which is step 3's scheme (side variant).
+ *        which is step 3's scheme (side variant), -DLONGCHAIN: the bare
+ *        block computes y' = (x + x) * y + cy like step 3 instead of
+ *        carrying 2y (step 7's shorter chain); side variant for open
+ *        point 6.
  */
 #include <arm_neon.h>
 #include <math.h>
@@ -119,7 +122,11 @@ __attribute__((unused)) static inline int bare_run(Lanes *s, int maxblocks)
                 M[j] = vmaxq_f64(M[j], vfmaq_f64(yy, X[j], X[j]));  /* max |z|^2     */
 #endif
                 float64x2_t xt = vsubq_f64(CX[j], vfmsq_f64(yy, X[j], X[j])); /* x*x-yy+cx */
+#ifdef LONGCHAIN
+                Y[j] = vfmaq_f64(CY[j], vaddq_f64(X[j], X[j]), Y[j]); /* (2x)*y + cy */
+#else
                 Y[j] = vfmaq_f64(CY[j], X[j], Y2[j]);               /* x*(2y) + cy   */
+#endif
                 X[j] = xt;
                 Y2[j] = vaddq_f64(Y[j], Y[j]);                      /* 2y'           */
             }

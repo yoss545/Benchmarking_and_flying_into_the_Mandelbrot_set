@@ -233,6 +233,15 @@ src/mandel_sme_v14.S: tools/gen_sme_v9.py
 build/mandel_sme_v14.o: src/mandel_sme_v14.S build/flags_sme_v9 | build
 	$(CC) $(SME_ARCH) -c $< -o $@
 
+# v15_* : open point 6, step 7's shorter chain (carry 2y) in plain C
+#   v15_chain             the baseline with y' = x * (2y) + y0, plain -O3
+#   v8_block_longchain    step 8 (C, NEON, one core) without the shorter chain
+VARIANTS   += v15_chain v8_block_longchain
+SRC_v15_chain            = src/compute_v15_chain.c
+FLAGS_v15_chain          = -O3
+SRC_v8_block_longchain   = src/compute_v8_block.c
+FLAGS_v8_block_longchain = -O3 $(V8_BEST) -DLONGCHAIN
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
