@@ -168,6 +168,25 @@ SRC_v8_threads      = src/compute_v8_block.c
 FLAGS_v8_threads    = -O3 $(V8_BEST) -DASM_BARE -DTHREADS=1
 EXTRA_v8_threads    = build/mandel_block_v8.o
 
+# v10_* : open point 2, what paid off in C ported to Rust
+# (rust/compute_v10_rust.rs), each with its C counterpart in NEON C:
+#   v10_rust_neon8          step 3, 8 pixels with NEON       (C: v3_neon8)
+#   v10_rust_neon8_threads  the same on all cores, rows on demand (C: v4_dynamic)
+#   v10_rust_block          step 8, fewer tests, 12 pixels   (C: v8_block)
+#   v10_rust_block_threads  the same on all cores            (C: v8_block_threads)
+VARIANTS   += v10_rust_neon8 v10_rust_neon8_threads v10_rust_block v10_rust_block_threads v8_block_threads
+RUST_V10   := -C opt-level=3 --check-cfg 'cfg(block,threads)'
+SRC_v10_rust_neon8           = rust/compute_v10_rust.rs
+RUST_v10_rust_neon8          = $(RUST_V10)
+SRC_v10_rust_neon8_threads   = rust/compute_v10_rust.rs
+RUST_v10_rust_neon8_threads  = $(RUST_V10) --cfg threads
+SRC_v10_rust_block           = rust/compute_v10_rust.rs
+RUST_v10_rust_block          = $(RUST_V10) --cfg block
+SRC_v10_rust_block_threads   = rust/compute_v10_rust.rs
+RUST_v10_rust_block_threads  = $(RUST_V10) --cfg block --cfg threads
+SRC_v8_block_threads         = src/compute_v8_block.c
+FLAGS_v8_block_threads       = -O3 $(V8_BEST) -DTHREADS=1
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
