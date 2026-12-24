@@ -12,6 +12,8 @@ Writes results/pictures.csv and prints a table.
     --keep a,b   (default: none) in DIR as <variant>_<view>.png
     --append     keep the rows already in results/pictures.csv and only
                  replace those for the same variant, reference and view
+    --repeat n   render the variants (not the reference) n times and keep
+                 the last picture (for builds whose first call differs)
 
 For pictures that are not identical it also reports how much the
 smooth iteration value differs: median and 99th percentile over the
@@ -32,11 +34,15 @@ VIEWS = [("full", "-0.75,0.0", "3.5", "1000"),
          ("deep", "-0.7436438870371587,0.1318259042053120", "2e-11", "6000")]
 
 
-def render(variant, view, tmp):
+REPEAT = 1
+
+
+def render(variant, view, tmp, repeat=1):
     name, center, width, it = view
     prefix = os.path.join(tmp, f"{variant}_{name}")
     subprocess.run([f"bin/render_{variant}", "--center", center, "--width", width,
-                    "--iter", it, "--out", prefix + ".png", "--raw", prefix],
+                    "--iter", it, "--out", prefix + ".png", "--raw", prefix,
+                    "--repeat", str(repeat)],
                    cwd=ROOT, check=True, capture_output=True)
     f = array.array("f")
     with open(prefix + ".f32", "rb") as fh:
@@ -57,7 +63,7 @@ def main(variants, save=None, keep=(), append=False):
                 shutil.copy(os.path.join(tmp, f"{ref}_{view[0]}.png"),
                             os.path.join(save, f"{ref}_{view[0]}.png"))
             for v in variants[1:]:
-                f, rgb = render(v, view, tmp)
+                f, rgb = render(v, view, tmp, REPEAT)
                 if save and v in keep:
                     shutil.copy(os.path.join(tmp, f"{v}_{view[0]}.png"),
                                 os.path.join(save, f"{v}_{view[0]}.png"))
@@ -98,6 +104,8 @@ if __name__ == "__main__":
         os.makedirs(save, exist_ok=True)
     if "--keep" in args:
         i = args.index("--keep"); keep = args[i + 1].split(","); del args[i:i + 2]
+    if "--repeat" in args:
+        i = args.index("--repeat"); REPEAT = int(args[i + 1]); del args[i:i + 2]
     append = "--append" in args
     if append:
         args.remove("--append")

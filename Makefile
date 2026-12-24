@@ -250,6 +250,38 @@ SRC_v16_gpu_df_sloppy_block   = src/compute_v5_metal.m
 FLAGS_v16_gpu_df_sloppy_block = -O2 -fobjc-arc -DPREC=2 -DDF_SLOPPY -DKB=4
 LIBS_v16_gpu_df_sloppy_block  = $(METAL_LIBS)
 
+# v17_* : step 17, the combination (src/compute_v17_combined.m), timed
+# from the start of the calculation to the RGB picture (bin/total_<v>)
+#   v17_final            step 8 on all cores (double) + colouring on all cores
+#   v17_preview          GPU float + GPU colouring where float is precise
+#                        enough for the view, otherwise as v17_final
+#   v17_preview8         v17_preview with the strict limit of the hybrid
+#   v17_preview_cpucol   the same with the colouring on all CPU cores
+#   v17_hybrid           as v17_preview, but views that need more than float
+#                        are shared by the GPU (two floats) and the CPU cores
+VARIANTS   += v17_final v17_preview v17_preview8 v17_preview_cpucol v17_hybrid
+V17_FLAGS  := -O3 -fobjc-arc
+SRC_v17_final            = src/compute_v17_combined.m
+FLAGS_v17_final          = $(V17_FLAGS) -DMODE=0
+EXTRA_v17_final          = build/mandel_block_v8.o
+LIBS_v17_final           = $(METAL_LIBS)
+SRC_v17_preview          = src/compute_v17_combined.m
+FLAGS_v17_preview        = $(V17_FLAGS) -DMODE=1
+EXTRA_v17_preview        = build/mandel_block_v8.o
+LIBS_v17_preview         = $(METAL_LIBS)
+SRC_v17_preview8         = src/compute_v17_combined.m
+FLAGS_v17_preview8       = $(V17_FLAGS) -DMODE=1 -DPREVIEW_BITS=8
+EXTRA_v17_preview8       = build/mandel_block_v8.o
+LIBS_v17_preview8        = $(METAL_LIBS)
+SRC_v17_preview_cpucol   = src/compute_v17_combined.m
+FLAGS_v17_preview_cpucol = $(V17_FLAGS) -DMODE=1 -DGPU_COLOR=0
+EXTRA_v17_preview_cpucol = build/mandel_block_v8.o
+LIBS_v17_preview_cpucol  = $(METAL_LIBS)
+SRC_v17_hybrid           = src/compute_v17_combined.m
+FLAGS_v17_hybrid         = $(V17_FLAGS) -DMODE=2
+EXTRA_v17_hybrid         = build/mandel_block_v8.o
+LIBS_v17_hybrid          = $(METAL_LIBS)
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
@@ -322,6 +354,8 @@ bin/viewer_$(1): build/viewer.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OB
 bin/bench_$(1): build/bench.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/render_$(1): build/render.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
+	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
+bin/total_$(1): build/bench_total.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)
 bin/profile_$(1): build/profile.o build/compute_$(1).o $$(EXTRA_$(1)) $$(COMMON_OBJ) | bin
 	$$(CC) $$^ -o $$@ $$(IMG_LIBS) $$(LIBS_$(1)) $$(LDLIBS)

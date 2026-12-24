@@ -5,7 +5,9 @@
  * pixel is a table lookup with linear interpolation.
  */
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
+#include <sys/sysctl.h>
 #include <time.h>
 #include "mandel.h"
 
@@ -49,7 +51,7 @@ static const Palette palettes[] = {
         { 0.50, 245, 245, 245 } } },
 };
 #define NPAL ((int)(sizeof palettes / sizeof palettes[0]))
-#define LUT_N 4096
+#define LUT_N PALETTE_LUT_N
 
 static uint8_t lut[NPAL][LUT_N][3];
 static int lut_ready = 0;
@@ -103,6 +105,57 @@ void colorize(const float *iters, uint8_t *rgb, int n, int palette,
         for (int c = 0; c < 3; c++)
             o[c] = (uint8_t)(lut[p][i0][c] + (lut[p][i1][c] - lut[p][i0][c]) * f);
     }
+}
+
+/* The baked table of palette p: LUT_N entries of r, g, b (for the GPU). */
+const uint8_t *palette_lut(int palette)
+{
+    if (!lut_ready) build_luts();
+    return &lut[((palette % NPAL) + NPAL) % NPAL][0][0];
+}
+
+/* colorize() on all cores: every thread colours one contiguous slice.
+ * Each pixel is coloured exactly as by colorize(), so the RGB output is
+ * the same. Generic "parallel for" over independent elements. */
+typedef struct {
+    const float *iters; uint8_t *rgb; int n, palette; double period, offset;
+    pthread_t th;
+} Slice;
+static void *color_slice(void *arg)
+{
+    Slice *s = arg;
+    colorize(s->iters, s->rgb, s->n, s->palette, s->period, s->offset);
+    return NULL;
+}
+void colorize_parallel(const float *iters, uint8_t *rgb, int n, int palette,
+                       double period, double offset)
+{
+    if (!lut_ready) build_luts();             /* once, before the threads */
+    int T = 0;
+    size_t len = sizeof T;
+    const char *e = getenv("MANDEL_THREADS");
+    if (e) T = atoi(e);
+    if (T <= 0 && (sysctlbyname("hw.ncpu", &T, &len, NULL, 0) != 0 || T <= 0)) T = 1;
+    if (T > 64) T = 64;
+    Slice s[64];
+    for (int t = 0; t < T; t++) {
+        int a = (int)((long)n * t / T), b = (int)((long)n * (t + 1) / T);
+        s[t] = (Slice){ iters + a, rgb + 3 * (size_t)a, b - a, palette, period, offset, 0 };
+    }
+    for (int t = 1; t < T; t++) pthread_create(&s[t].th, NULL, color_slice, &s[t]);
+    color_slice(&s[0]);
+    for (int t = 1; t < T; t++) pthread_join(s[t].th, NULL);
+}
+
+/* From the start of the calculation to the finished RGB picture. This
+ * default (calculation, then colorize() on one core) is used by every
+ * variant that does not define its own mandel_render (step 17 does). */
+__attribute__((weak))
+void mandel_render(const View *v, float *iters, uint8_t *rgb, int palette,
+                   double period, double offset)
+{
+    mandel_compute(v, iters);
+    colorize(iters, rgb, v->w * v->h, palette, period, offset);
 }
 
 void view_default(View *v, int w, int h)

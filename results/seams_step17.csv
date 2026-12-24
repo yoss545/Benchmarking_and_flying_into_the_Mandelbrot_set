@@ -1,0 +1,7 @@
+view,repeat,gpu_rows,cpu_rows,boundaries,colours_differ_gpu_rows,colours_differ_cpu_rows,hybrid_rowdiff_at_boundaries,hybrid_rowdiff_inside,baseline_rowdiff_at_same_boundaries,baseline_rowdiff_inside
+seahorse,1,130,470,12,2143,0,37.506,33.744,37.556,33.732
+seahorse,2,134,466,14,2182,0,38.569,33.703,38.472,33.697
+seahorse,3,137,463,14,2217,0,39.707,33.671,39.648,33.669
+deep,1,236,364,32,112099,0,50.475,48.015,50.115,48.007
+deep,2,238,362,31,112666,0,49.565,48.103,48.916,48.076
+deep,3,239,361,30,113774,0,49.819,48.096,49.897,48.026

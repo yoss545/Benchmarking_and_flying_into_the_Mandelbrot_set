@@ -49,14 +49,14 @@
 const char *mandel_variant = VARIANT_NAME;
 
 typedef struct {               /* must match Params in the shader */
-    int w, h, maxiter, pad;
+    int w, h, maxiter, row0;   /* row0: first row (block kernels, step 17) */
     float cx_hi, cx_lo, cy_hi, cy_lo;
     float sc_hi, sc_lo, bail, pad2;
 } Params;
 
 #define STR(...) #__VA_ARGS__
 static const char *shader_src = "#include <metal_stdlib>\nusing namespace metal;\n" STR(
-struct Params { int w, h, maxiter, pad; float cx_hi, cx_lo, cy_hi, cy_lo;
+struct Params { int w, h, maxiter, row0; float cx_hi, cx_lo, cy_hi, cy_lo;
                 float sc_hi, sc_lo, bail, pad2; };
 
 static float smooth(float r2, int n, int maxiter) {
@@ -89,9 +89,10 @@ kernel void mandel_f32(constant Params &p [[buffer(0)]],
 kernel void mandel_f32_block(constant Params &p [[buffer(0)]],
                              device float *out [[buffer(1)]],
                              uint2 gid [[thread_position_in_grid]]) {
-    if (gid.x >= uint(p.w) || gid.y >= uint(p.h)) return;
+    uint gy = gid.y + uint(p.row0);                /* rows row0 ...      */
+    if (gid.x >= uint(p.w) || gy >= uint(p.h)) return;
     float c_re = p.cx_hi + (float(gid.x) - p.w * 0.5f + 0.5f) * p.sc_hi;
-    float c_im = p.cy_hi - (float(gid.y) - p.h * 0.5f + 0.5f) * p.sc_hi;
+    float c_im = p.cy_hi - (float(gy) - p.h * 0.5f + 0.5f) * p.sc_hi;
     float x = 0.0f, y = 0.0f, r2 = 0.0f;
     int n = 0;
     while (n + KB <= p.maxiter) {                   /* bare blocks        */
@@ -113,7 +114,7 @@ kernel void mandel_f32_block(constant Params &p [[buffer(0)]],
         x = xx - yy + c_re;
         n++;
     }
-    out[gid.y * p.w + gid.x] = smooth(x * x + y * y, n, p.maxiter);
+    out[gy * p.w + gid.x] = smooth(x * x + y * y, n, p.maxiter);
 }
 
 /* ---- double-float: value = hi + lo ----------------------------------- */
@@ -172,12 +173,13 @@ kernel void mandel_df(constant Params &p [[buffer(0)]],
 kernel void mandel_df_block(constant Params &p [[buffer(0)]],
                             device float *out [[buffer(1)]],
                             uint2 gid [[thread_position_in_grid]]) {
-    if (gid.x >= uint(p.w) || gid.y >= uint(p.h)) return;
+    uint gy = gid.y + uint(p.row0);                /* rows row0 ...      */
+    if (gid.x >= uint(p.w) || gy >= uint(p.h)) return;
     float2 sc = float2(p.sc_hi, p.sc_lo);
     float2 c_re = df_add(float2(p.cx_hi, p.cx_lo),
                          df_mulf(sc, float(gid.x) - p.w * 0.5f + 0.5f));
     float2 c_im = df_add(float2(p.cy_hi, p.cy_lo),
-                         df_mulf(sc, -(float(gid.y) - p.h * 0.5f + 0.5f)));
+                         df_mulf(sc, -(float(gy) - p.h * 0.5f + 0.5f)));
     float2 x = float2(0.0f), y = float2(0.0f);
     int n = 0;
     while (n + KB <= p.maxiter) {                   /* bare blocks        */
@@ -200,7 +202,28 @@ kernel void mandel_df_block(constant Params &p [[buffer(0)]],
         y = DF_ADD(xy * 2.0f, c_im);
         n++;
     }
-    out[gid.y * p.w + gid.x] = smooth(x.x * x.x + y.x * y.x, n, p.maxiter);
+    out[gy * p.w + gid.x] = smooth(x.x * x.x + y.x * y.x, n, p.maxiter);
+}
+
+/* ---- colouring (step 17): colorize() of palette.c in float ---------- */
+struct CParams { int n, lut_n; float k, off; };
+kernel void colorize_gpu(constant CParams &c [[buffer(0)]],
+                         device const float *it [[buffer(1)]],
+                         device const uchar *lut [[buffer(2)]],
+                         device uchar *rgb [[buffer(3)]],
+                         uint i [[thread_position_in_grid]]) {
+    if (i >= uint(c.n)) return;
+    float v = it[i];
+    uint o = 3 * i;
+    if (v < 0.0f) { rgb[o] = 0; rgb[o + 1] = 0; rgb[o + 2] = 0; return; }
+    float t = sqrt(v) * c.k + c.off;
+    float fl = floor(t), f = t - fl;
+    int i0 = ((int(fl) % c.lut_n) + c.lut_n) % c.lut_n;
+    int i1 = (i0 + 1) % c.lut_n;
+    for (int ch = 0; ch < 3; ch++) {
+        float a = float(lut[3 * i0 + ch]), b = float(lut[3 * i1 + ch]);
+        rgb[o + ch] = uchar(a + (b - a) * f);
+    }
 }
 );
 

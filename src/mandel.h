@@ -35,6 +35,18 @@ const char *palette_name(int p);
  * period = iterations per full trip through the palette.              */
 void colorize(const float *iters, uint8_t *rgb, int n, int palette,
               double period, double offset);
+/* The same on all cores (same RGB output). */
+void colorize_parallel(const float *iters, uint8_t *rgb, int n, int palette,
+                       double period, double offset);
+/* The baked gradient of a palette: PALETTE_LUT_N entries of r, g, b. */
+#define PALETTE_LUT_N 4096
+const uint8_t *palette_lut(int palette);
+
+/* Calculation plus colouring, from the start to the finished RGB picture.
+ * Default (palette.c): mandel_compute(), then colorize() on one core; a
+ * variant may define its own (step 17).                                */
+void mandel_render(const View *v, float *iters, uint8_t *rgb, int palette,
+                   double period, double offset);
 
 /* ---- helpers --------------------------------------------------------- */
 /* Pixel -> complex plane */
