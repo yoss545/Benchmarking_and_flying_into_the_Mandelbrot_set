@@ -158,6 +158,24 @@ void mandel_render(const View *v, float *iters, uint8_t *rgb, int palette,
     colorize(iters, rgb, v->w * v->h, palette, period, offset);
 }
 
+__attribute__((weak))
+int mandel_render_fast(const View *v, float *iters, uint8_t *rgb, int palette,
+                       double period, double offset, const char **how)
+{
+    mandel_render(v, iters, rgb, palette, period, offset);
+    if (how) *how = "exact";
+    return 1;
+}
+
+double view_margin_bits(const View *v, int bits)
+{
+    double mx = fabs(v->cx) + 0.5 * v->w * v->scale;
+    double my = fabs(v->cy) + 0.5 * v->h * v->scale;
+    int e;
+    frexp(mx > my ? mx : my, &e);           /* largest |coordinate| < 2^e */
+    return log2(v->scale) - (e - bits);     /* spacing there: 2^(e-bits)  */
+}
+
 void view_default(View *v, int w, int h)
 {
     v->w = w; v->h = h;

@@ -14,6 +14,8 @@ Writes results/pictures.csv and prints a table.
                  replace those for the same variant, reference and view
     --repeat n   render the variants (not the reference) n times and keep
                  the last picture (for builds whose first call differs)
+    --size WxH   picture size (default 800x600, same view widths); other
+                 sizes write results/pictures_<WxH>.csv
 
 For pictures that are not identical it also reports how much the
 smooth iteration value differs: median and 99th percentile over the
@@ -35,12 +37,13 @@ VIEWS = [("full", "-0.75,0.0", "3.5", "1000"),
 
 
 REPEAT = 1
+SIZE = "800x600"
 
 
 def render(variant, view, tmp, repeat=1):
     name, center, width, it = view
     prefix = os.path.join(tmp, f"{variant}_{name}")
-    subprocess.run([f"bin/render_{variant}", "--center", center, "--width", width,
+    subprocess.run([f"bin/render_{variant}", "--size", SIZE, "--center", center, "--width", width,
                     "--iter", it, "--out", prefix + ".png", "--raw", prefix,
                     "--repeat", str(repeat)],
                    cwd=ROOT, check=True, capture_output=True)
@@ -83,7 +86,8 @@ def main(variants, save=None, keep=(), append=False):
                 print(f"{v:18s} {view[0]:9s} values differ: {diff_val:7d}  inside/outside: "
                       f"{diff_inside:6d}  max diff {max_d:.3g}  median {med_d:.3g}  p99 {p99_d:.3g}  "
                       f">1 iter: {over1:6d}  colours differ: {diff_rgb:7d}")
-    out = os.path.join(ROOT, "results", "pictures.csv")
+    out = os.path.join(ROOT, "results", "pictures.csv" if SIZE == "800x600"
+                       else f"pictures_{SIZE}.csv")
     if append and os.path.exists(out):
         new = {(r["variant"], r["reference"], r["view"]) for r in rows}
         with open(out, newline="") as fh:
@@ -104,6 +108,8 @@ if __name__ == "__main__":
         os.makedirs(save, exist_ok=True)
     if "--keep" in args:
         i = args.index("--keep"); keep = args[i + 1].split(","); del args[i:i + 2]
+    if "--size" in args:
+        i = args.index("--size"); SIZE = args[i + 1]; del args[i:i + 2]
     if "--repeat" in args:
         i = args.index("--repeat"); REPEAT = int(args[i + 1]); del args[i:i + 2]
     append = "--append" in args

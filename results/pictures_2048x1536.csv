@@ -1,0 +1,4 @@
+variant,reference,view,pixels,value_diff,inside_outside_diff,max_value_diff,colour_diff,median_value_diff,p99_value_diff,diff_over_1_iter
+perf_baseline,v0_naive,full,3145728,0,0,0,0,0,0,0
+perf_baseline,v0_naive,seahorse,3145728,0,0,0,0,0,0,0
+perf_baseline,v0_naive,deep,3145728,0,0,0,0,0,0,0

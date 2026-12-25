@@ -18,8 +18,24 @@
  *   R             reset view       S   save PNG      H  help
  *   Q             quit (Esc quits too when there is no box)
  *
+ * --center X,Y --width D   start at this view instead of the whole set
+ * --size WxH         picture size in pixels (default 800x600); the window
+ *                    is scaled to fit the screen, the picture keeps its size.
  * --demo [file.csv]  walk through fixed views without user input, time
  *                    every stage of each frame, write a CSV, then quit.
+ *
+ * --quick            while the view changes, draw mandel_render_fast()'s
+ *                    quick picture, and the exact one (mandel_render) once
+ *                    nothing has happened for STILL_MS. Default: always the
+ *                    exact picture. For variants without a quick path both
+ *                    are the same.
+ * Input that arrives during a calculation is all handled before the next
+ * one starts, so it does not pile up: one picture for all of it.
+ * When the zoom goes beyond what double can resolve (view_margin_bits <
+ * DOUBLE_LIMIT_BITS) a red warning is shown across the top of the window.
+ *
+ * MANDEL_WINDOW_PNG=file: save the window's content (with box and warning)
+ * once the exact picture is shown, then quit (for documentation).
  */
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -31,6 +47,7 @@
 #define HISTORY 256
 #define GRAB    8.0f    /* pixels around a box edge that count as a handle */
 #define MINBOX  6.0f    /* smallest box width in pixels                    */
+#define STILL_MS 150    /* idle time before the exact picture is drawn     */
 
 typedef struct {
     View     view;
@@ -42,6 +59,8 @@ typedef struct {
     float   *iters;
     uint8_t *rgb;
     double   last_ms;
+    int      exact;            /* the picture shown is the exact one      */
+    const char *how;           /* how it was computed                     */
     double   color_ms, upload_ms, draw_ms, present_ms;  /* frame stages */
 } App;
 
@@ -88,12 +107,38 @@ static void recompute(App *a)
     double t0 = now_sec();
     mandel_compute(&a->view, a->iters);
     a->last_ms = (now_sec() - t0) * 1000.0;
+    a->exact = 1; a->how = "exact";
 }
 
-static void recolor(App *a)
+/* Calculation and colouring in one go: the quick picture (fast = 1) or
+ * the exact one. last_ms is the whole time to the RGB picture. */
+static void render(App *a, int fast)
 {
-    colorize(a->iters, a->rgb, a->view.w * a->view.h, a->palette,
-             a->period, a->offset);
+    if (a->auto_iter) a->view.maxiter = auto_maxiter(&a->view);
+    double t0 = now_sec();
+    if (fast)
+        a->exact = mandel_render_fast(&a->view, a->iters, a->rgb, a->palette,
+                                      a->period, a->offset, &a->how);
+    else {
+        mandel_render(&a->view, a->iters, a->rgb, a->palette, a->period, a->offset);
+        a->exact = 1; a->how = "exact";
+    }
+    a->last_ms = (now_sec() - t0) * 1000.0;
+}
+
+static int beyond_double(const App *a)
+{
+    return view_margin_bits(&a->view, 53) < DOUBLE_LIMIT_BITS;
+}
+
+static void recolor(App *a, int demo)
+{
+    if (demo)
+        colorize(a->iters, a->rgb, a->view.w * a->view.h, a->palette,
+                 a->period, a->offset);
+    else
+        colorize_parallel(a->iters, a->rgb, a->view.w * a->view.h, a->palette,
+                          a->period, a->offset);
 }
 
 static void update_title(SDL_Window *win, App *a)
@@ -101,12 +146,17 @@ static void update_title(SDL_Window *win, App *a)
     char t[256];
     double zoom = (3.5 / a->view.w) / a->view.scale;
     snprintf(t, sizeof t,
-             "Mandelbrot [%s]  %.1f ms  |  iter %d%s  |  zoom %.3g  |  %s",
-             mandel_variant, a->last_ms, a->view.maxiter,
-             a->auto_iter ? " (auto)" : "", zoom, palette_name(a->palette));
+             "Mandelbrot [%s]  %.1f ms %s  |  iter %d%s  |  zoom %.3g  |  %s%s",
+             mandel_variant, a->last_ms, a->how ? a->how : "", a->view.maxiter,
+             a->auto_iter ? " (auto)" : "", zoom, palette_name(a->palette),
+             beyond_double(a) ? "  |  BEYOND DOUBLE PRECISION" : "");
     SDL_SetWindowTitle(win, t);
     printf("%s  centre=(%.17g, %.17g) scale=%.6g\n", t, a->view.cx,
            a->view.cy, a->view.scale);
+    if (beyond_double(a))
+        printf("WARNING: zoom beyond double precision (only %.1f bits of resolution"
+               " below a pixel, warning below %.1f): the picture is no longer exact.\n",
+               view_margin_bits(&a->view, 53), DOUBLE_LIMIT_BITS);
     fflush(stdout);
 }
 
@@ -190,6 +240,34 @@ static SDL_SystemCursor cursor_for(int h)
     }
 }
 
+/* Red band across the top while the zoom is beyond double precision. The
+ * text is scaled so that it stays readable when a large picture is shown
+ * in a smaller window. */
+static void draw_warning(SDL_Renderer *ren, SDL_Window *win, const App *a, int W)
+{
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(win, &ww, &wh);
+    char l1[160], l2[160];
+    snprintf(l1, sizeof l1, "ZOOM LIMIT: beyond double precision - picture not exact");
+    snprintf(l2, sizeof l2, "%.1f bits left below a pixel (warning below %.1f) - zoom out",
+             view_margin_bits(&a->view, 53), DOUBLE_LIMIT_BITS);
+    float s = ww > 0 ? 2.0f * W / ww : 2.0f;            /* ~16 pt letters */
+    size_t n = strlen(l1) > strlen(l2) ? strlen(l1) : strlen(l2);
+    float fit = (W - 16.0f) / (8.0f * n);               /* longest line fits */
+    if (s > fit) s = fit;
+    float bh = 8 * s * 3.2f;
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 190, 0, 0, 220);
+    SDL_FRect band = { 0, 0, (float)W, bh };
+    SDL_RenderFillRect(ren, &band);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+    SDL_SetRenderScale(ren, s, s);
+    SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+    SDL_RenderDebugText(ren, 8, 4, l1);
+    SDL_RenderDebugText(ren, 8, 4 + 8 * 1.4f, l2);
+    SDL_SetRenderScale(ren, 1, 1);
+}
+
 static void draw_box(SDL_Renderer *ren, const Box *b, int W, int H)
 {
     const SDL_FRect *r = &b->r;
@@ -240,11 +318,17 @@ static void zoom_to_box(App *a, const SDL_FRect *r)
 int main(int argc, char **argv)
 {
     int W = 800, H = 600;
-    int demo = 0;
+    int demo = 0, quick = 0;
+    double scx = 0, scy = 0, swidth = 0;
     const char *demo_csv = "results/frame_stages.csv";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--size") && i + 1 < argc)
             sscanf(argv[++i], "%dx%d", &W, &H);
+        else if (!strcmp(argv[i], "--center") && i + 1 < argc)
+            sscanf(argv[++i], "%lf,%lf", &scx, &scy);
+        else if (!strcmp(argv[i], "--width") && i + 1 < argc)
+            swidth = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--quick")) quick = 1;
         else if (!strcmp(argv[i], "--demo")) {
             demo = 1;
             if (i + 1 < argc && argv[i + 1][0] != '-') demo_csv = argv[++i];
@@ -273,7 +357,21 @@ int main(int argc, char **argv)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    SDL_Window *win = SDL_CreateWindow("Mandelbrot", W, H, 0);
+    /* window: the picture's size, scaled down to fit the screen if needed
+     * (on a Retina screen a W x H picture fills W/2 x H/2 points) */
+    int ww = W, wh = H;
+    {
+        SDL_Rect ub;
+        if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &ub)) {
+            float d = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+            if (d < 1) d = 1;
+            if (W > 800) { ww = (int)(W / d); wh = (int)(H / d); }   /* 1:1 pixels */
+            if (ww < 800 && W >= 800) { ww = 800; wh = 800 * H / W; }
+            float f = fminf(0.95f * ub.w / ww, 0.92f * ub.h / wh);
+            if (f < 1) { ww = (int)(ww * f); wh = (int)(wh * f); }
+        }
+    }
+    SDL_Window *win = SDL_CreateWindow("Mandelbrot", ww, wh, SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, NULL) : NULL;
     if (!ren) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_SetRenderLogicalPresentation(ren, W, H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -288,13 +386,15 @@ int main(int argc, char **argv)
 
     App a = {0};
     view_default(&a.view, W, H);
+    if (swidth > 0) { a.view.cx = scx; a.view.cy = scy; a.view.scale = swidth / W; }
     a.period = 6.0;          /* sqrt-iterations per palette cycle */
     a.auto_iter = 1;
     a.iters = malloc(sizeof(float) * W * H);
     a.rgb = malloc((size_t)W * H * 3);
 
     help();
-    int need_compute = 1, need_color = 1, running = 1;
+    int need_compute = 1, need_color = 1, running = 1, need_exact = 0;
+    double last_change = 0;      /* when the view last changed */
     Box box = {0};
     float mouse_x = W / 2.0f, mouse_y = H / 2.0f;
     double pinch = 1.0;
@@ -307,10 +407,25 @@ int main(int argc, char **argv)
         }
         int new_frame = need_compute || need_color;
         double t0, t1;
-        if (need_compute) { recompute(&a); need_color = 1; }
+        if (demo) {
+            if (need_compute) { recompute(&a); need_color = 1; }
+        } else if (need_compute ||
+                   (need_exact && (now_sec() - last_change) * 1e3 >= STILL_MS)) {
+            /* quick picture while the view moves, exact one when it stands */
+            render(&a, quick && need_compute);
+            if (need_compute) last_change = now_sec();
+            need_exact = !a.exact;
+            need_color = 0;
+            a.color_ms = 0;
+            t1 = now_sec();
+            SDL_UpdateTexture(tex, NULL, a.rgb, W * 3);
+            a.upload_ms = (now_sec() - t1) * 1e3;
+            update_title(win, &a);
+            new_frame = 1;
+        }
         if (need_color) {
             t0 = now_sec();
-            recolor(&a);
+            recolor(&a, demo);
             t1 = now_sec(); a.color_ms = (t1 - t0) * 1e3;
             SDL_UpdateTexture(tex, NULL, a.rgb, W * 3);
             a.upload_ms = (now_sec() - t1) * 1e3;
@@ -322,13 +437,30 @@ int main(int argc, char **argv)
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, NULL, NULL);
         if (box.shown) draw_box(ren, &box, W, H);
+        if (!demo && beyond_double(&a)) draw_warning(ren, win, &a, W);
         t1 = now_sec();
+        const char *snap = getenv("MANDEL_WINDOW_PNG");
+        if (snap && !demo && a.exact && !need_exact) {
+            SDL_Surface *sf = SDL_RenderReadPixels(ren, NULL);
+            SDL_Surface *rgb = sf ? SDL_ConvertSurface(sf, SDL_PIXELFORMAT_RGB24) : NULL;
+            if (rgb) {
+                uint8_t *buf = malloc((size_t)rgb->w * rgb->h * 3);
+                for (int y = 0; y < rgb->h; y++)
+                    memcpy(buf + (size_t)y * rgb->w * 3, (uint8_t *)rgb->pixels + y * rgb->pitch, rgb->w * 3);
+                if (save_png(snap, buf, rgb->w, rgb->h) == 0) printf("saved window %s\n", snap);
+                free(buf);
+                SDL_DestroySurface(rgb);
+            }
+            if (sf) SDL_DestroySurface(sf);
+            running = 0;
+        }
         SDL_RenderPresent(ren);   /* includes waiting for the display (vsync) */
         if (new_frame) {
             a.draw_ms = (t1 - t0) * 1e3;
             a.present_ms = (now_sec() - t1) * 1e3;
-            printf("  stages: compute %.2f ms | colour %.2f ms | upload %.2f ms"
-                   " | draw %.2f ms | present %.2f ms\n", a.last_ms,
+            printf("  stages: %s %.2f ms | colour %.2f ms | upload %.2f ms"
+                   " | draw %.2f ms | present %.2f ms\n",
+                   demo ? "compute" : "compute+colour", a.last_ms,
                    a.color_ms, a.upload_ms, a.draw_ms, a.present_ms);
         }
 
@@ -344,7 +476,14 @@ int main(int argc, char **argv)
             need_compute = 1;
             continue;
         }
-        if (!SDL_WaitEvent(&e)) continue;
+        /* with an inexact picture on screen, wait at most STILL_MS: if
+         * nothing happens by then the view stands still -> exact picture */
+        int wait = -1;
+        if (need_exact) {
+            wait = STILL_MS - (int)((now_sec() - last_change) * 1e3);
+            if (wait < 1) wait = 1;
+        }
+        if (!SDL_WaitEventTimeout(&e, wait)) continue;
         do {
             SDL_ConvertEventToRenderCoordinates(ren, &e);
             switch (e.type) {

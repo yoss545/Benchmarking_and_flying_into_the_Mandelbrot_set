@@ -3,6 +3,11 @@
  *
  *   bench_total [--runs 5] [--views full,seahorse,deep]
  *               [--csv results/bench_total.csv] [--label text]
+ *               [--size WxH] [--fast]
+ *
+ * --size: other picture sizes, same view widths (default 800x600).
+ * --fast: time mandel_render_fast() (the viewer's quick picture while the
+ *         view moves) instead of the exact mandel_render().
  *
  * Same views and size (800x600) as bench.c, palette 0, period 6. For a
  * variant without its own mandel_render the time is mandel_compute() plus
@@ -39,19 +44,20 @@ static int contains(const char *list, const char *name)
 int main(int argc, char **argv)
 {
     const char *view_list = NULL, *csv = "results/bench_total.csv", *label = "";
-    int runs = 5;
+    int runs = 5, w = 800, h = 600, fast = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--runs") && i + 1 < argc) runs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--views") && i + 1 < argc) view_list = argv[++i];
         else if (!strcmp(argv[i], "--csv") && i + 1 < argc) csv = argv[++i];
         else if (!strcmp(argv[i], "--label") && i + 1 < argc) label = argv[++i];
+        else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &w, &h);
+        else if (!strcmp(argv[i], "--fast")) fast = 1;
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 1; }
     }
     if (runs < 1) runs = 1;
     FILE *out = fopen(csv, "a");
     if (out && ftell(out) == 0)
         fprintf(out, "variant,label,view,width,height,maxiter,runs,best_ms,median_ms\n");
-    const int w = 800, h = 600;
     float *it = malloc(sizeof(float) * w * h);
     uint8_t *rgb = malloc((size_t)w * h * 3);
     double *t = malloc(sizeof(double) * runs);
@@ -59,14 +65,16 @@ int main(int argc, char **argv)
     for (int vi = 0; vi < NVIEWS; vi++) {
         if (!contains(view_list, views[vi].name)) continue;
         View v = { w, h, views[vi].cx, views[vi].cy, views[vi].width / w, views[vi].maxiter };
+        const char *how = "exact";
         for (int r = 0; r < runs; r++) {
             double t0 = now_sec();
-            mandel_render(&v, it, rgb, 0, 6.0, 0.0);
+            if (fast) mandel_render_fast(&v, it, rgb, 0, 6.0, 0.0, &how);
+            else mandel_render(&v, it, rgb, 0, 6.0, 0.0);
             t[r] = now_sec() - t0;
         }
         qsort(t, runs, sizeof(double), cmp_d);
-        printf("%-9s best %8.2f ms  median %8.2f ms\n", views[vi].name, t[0] * 1e3,
-               t[runs / 2] * 1e3);
+        printf("%-9s best %8.2f ms  median %8.2f ms  (%s)\n", views[vi].name, t[0] * 1e3,
+               t[runs / 2] * 1e3, how);
         if (out)
             fprintf(out, "%s,%s,%s,%d,%d,%d,%d,%.3f,%.3f\n", mandel_variant, label,
                     views[vi].name, w, h, v.maxiter, runs, t[0] * 1e3, t[runs / 2] * 1e3);

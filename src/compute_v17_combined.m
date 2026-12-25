@@ -26,6 +26,13 @@
  * FLOAT_BITS (8); the preview, which is followed by the exact final
  * picture, for PREVIEW_BITS (7, see tools/float_limit.py).
  *
+ *   MODE=3 "performance baseline" (viewer): mandel_render() is MODE 0's
+ *                     exact picture; mandel_render_fast(), for a view
+ *                     that is still moving, takes GPU float while its
+ *                     margin is >= PREVIEW_BITS, then the hybrid while
+ *                     double's margin is >= HYBRID_LIMIT_BITS (two floats
+ *                     have fewer bits than double), then the exact path.
+ *
  * MANDEL_ROWMAP=file (hybrid) writes one byte per row: 1 = GPU, 0 = CPU.
  */
 #include <math.h>
@@ -39,6 +46,11 @@
 #endif
 #ifndef PREVIEW_BITS
 #define PREVIEW_BITS 7          /* MODE 1: the looser limit of the preview */
+#endif
+#ifndef HYBRID_LIMIT_BITS
+#define HYBRID_LIMIT_BITS 6.0   /* MODE 3: double margin the hybrid needs:
+                                   its two floats show blocks from about
+                                   1.5-2 bits on (tools/precision_limit.py) */
 #endif
 #ifndef FLOAT_BITS
 #define FLOAT_BITS 8
@@ -241,7 +253,7 @@ void mandel_render(const View *v, float *out, uint8_t *rgb, int palette,
                    double period, double offset)
 {
     int n = v->w * v->h;
-    if (MODE >= 1 && float_ok(v, MODE == 1 ? PREVIEW_BITS : FLOAT_BITS)) {
+    if ((MODE == 1 || MODE == 2) && float_ok(v, MODE == 1 ? PREVIEW_BITS : FLOAT_BITS)) {
         gpu_float(v, out, rgb, palette, period, offset);
         return;
     }
@@ -254,3 +266,26 @@ void mandel_compute(const View *v, float *out)
 {
     mandel_render(v, out, NULL, 0, 6.0, 0.0);
 }
+
+#if MODE == 3
+int mandel_render_fast(const View *v, float *out, uint8_t *rgb, int palette,
+                       double period, double offset, const char **how)
+{
+    const char *dummy;
+    if (!how) how = &dummy;
+    if (view_margin_bits(v, 24) >= PREVIEW_BITS) {
+        gpu_float(v, out, rgb, palette, period, offset);
+        *how = "GPU float";
+        return 0;
+    }
+    if (view_margin_bits(v, 53) >= HYBRID_LIMIT_BITS) {
+        hybrid(v, out);
+        if (rgb) colorize_parallel(out, rgb, v->w * v->h, palette, period, offset);
+        *how = "GPU+CPU";
+        return 0;
+    }
+    mandel_render(v, out, rgb, palette, period, offset);
+    *how = "exact";
+    return 1;
+}
+#endif

@@ -282,6 +282,23 @@ FLAGS_v17_hybrid         = $(V17_FLAGS) -DMODE=2
 EXTRA_v17_hybrid         = build/mandel_block_v8.o
 LIBS_v17_hybrid          = $(METAL_LIBS)
 
+# perf_baseline : the performance baseline, the program to use (tag
+# performance-baseline). Step 17's combination in the viewer: the quick
+# picture while the view moves (GPU float, then GPU+CPU hybrid deeper
+# down), the exact picture (step 8 + colouring on all cores, identical to
+# the baseline) as soon as the view stands still. See "make help".
+VARIANTS  += perf_baseline
+SRC_perf_baseline   = src/compute_v17_combined.m
+FLAGS_perf_baseline = $(V17_FLAGS) -DMODE=3
+EXTRA_perf_baseline = build/mandel_block_v8.o
+LIBS_perf_baseline  = $(METAL_LIBS)
+
+# ref_dd : not an optimization, the reference for precision checks:
+# the baseline with every value as a double-double (about 106 bits)
+VARIANTS  += ref_dd
+SRC_ref_dd   = src/compute_ref_dd.c
+FLAGS_ref_dd = -O3 -ffp-contract=off
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
@@ -378,6 +395,45 @@ build/compute_v2_pgo.o: build/pgo.profdata
 run: bin/viewer_$(V)
 	./bin/viewer_$(V)
 
+# ---- the performance baseline at the usual 4:3 sizes -------------------
+#   make view        800 x 600      make view-1280   1280 x 960
+#   make view-1024   1024 x 768     make view-1600   1600 x 1200
+#                                   make view-2048   2048 x 1536
+# always the exact picture; with the prefix q- (make q-view, q-view-1024,
+# ...) a quick picture while the view moves, the exact one when it stands.
+SIZES := 800x600 1024x768 1280x960 1600x1200 2048x1536
+view: view-800
+q-view: q-view-800
+$(foreach s,$(SIZES),$(eval view-$(firstword $(subst x, ,$(s))): bin/viewer_perf_baseline ; ./bin/viewer_perf_baseline --size $(s)))
+$(foreach s,$(SIZES),$(eval q-view-$(firstword $(subst x, ,$(s))): bin/viewer_perf_baseline ; ./bin/viewer_perf_baseline --quick --size $(s)))
+total-sizes: $(foreach v,v0_naive v8_threads perf_baseline,bin/total_$(v)) | results
+	tools/bench_sizes.sh
+
+help:
+	@echo "Mandelbrot - the performance baseline (tag performance-baseline)"
+	@echo ""
+	@echo "  make view         open the viewer,  800 x 600"
+	@echo "  make view-1024    open the viewer, 1024 x 768"
+	@echo "  make view-1280    open the viewer, 1280 x 960"
+	@echo "  make view-1600    open the viewer, 1600 x 1200"
+	@echo "  make view-2048    open the viewer, 2048 x 1536"
+	@echo "  make q-view, q-view-1024, ... q-view-2048"
+	@echo "                    the same with a quick picture while you zoom and"
+	@echo "                    move, and the exact one once the view stands still"
+	@echo "                    (or: bin/viewer_perf_baseline [--quick] --size WxH,"
+	@echo "                    any size; --center X,Y --width D starts there)"
+	@echo ""
+	@echo "  Without q- every picture is the exact one (identical to the baseline)."
+	@echo "  Beyond the resolution of double a red warning appears at the top."
+	@echo "  Keys: press H in the viewer."
+	@echo ""
+	@echo "  make all          build every variant (bin/viewer_<v>, bench_<v>, ...)"
+	@echo "  make run V=<v>    open the viewer of one variant (default v0_naive)"
+	@echo "  make bench        benchmark every variant (calculation only)"
+	@echo "  make total-sizes  time the whole picture at every size (results/bench_sizes.csv)"
+	@echo "  make pictures     compare every variant's pictures with the baseline"
+	@echo "  make clean        remove build/ and bin/"
+
 bench: all | results
 	@for v in $(VARIANTS); do ./bin/bench_$$v $(BENCH_ARGS); echo; done
 
@@ -390,4 +446,4 @@ pictures: all | results
 clean:
 	rm -rf build bin
 
-.PHONY: all run bench profile pictures clean
+.PHONY: all run bench profile pictures clean view q-view help total-sizes $(foreach s,$(SIZES),view-$(firstword $(subst x, ,$(s))) q-view-$(firstword $(subst x, ,$(s))))

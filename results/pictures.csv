@@ -205,3 +205,6 @@ v17_preview,v0_naive,seahorse,480000,463478,1920,1.78e+03,104305,0.00034,559,628
 v17_preview8,v0_naive,seahorse,480000,0,0,0,0,0,0,0
 v17_preview,v0_naive,deep,480000,0,0,0,0,0,0,0
 v17_preview8,v0_naive,deep,480000,0,0,0,0,0,0,0
+perf_baseline,v0_naive,full,480000,0,0,0,0,0,0,0
+perf_baseline,v0_naive,seahorse,480000,0,0,0,0,0,0,0
+perf_baseline,v0_naive,deep,480000,0,0,0,0,0,0,0
