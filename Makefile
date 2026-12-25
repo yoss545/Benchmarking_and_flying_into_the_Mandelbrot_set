@@ -299,6 +299,24 @@ VARIANTS  += ref_dd
 SRC_ref_dd   = src/compute_ref_dd.c
 FLAGS_ref_dd = -O3 -ffp-contract=off
 
+# v18_* : step 18, the inner loop in integers (fixed point) instead of
+# floating point (src/compute_v18_fix32.c, src/compute_v18_fix64.c)
+#   v18_fix32          32-bit, Q3.28, NEON (4 per vector), step 8's blocks
+#   v18_fix32_threads  the same on all cores, rows on demand
+#   v18_fix64          64-bit, Q3.60, integer units, LANES pixels interleaved
+#   v18_fix64_threads  the same on all cores, rows on demand
+VARIANTS   += v18_fix32 v18_fix32_threads v18_fix64 v18_fix64_threads
+V18_32_BEST := -DVECS=4 -DK=8
+V18_64_BEST := -DLANES=4 -DBLOCK=8
+SRC_v18_fix32          = src/compute_v18_fix32.c
+FLAGS_v18_fix32        = -O3 $(V18_32_BEST)
+SRC_v18_fix32_threads  = src/compute_v18_fix32.c
+FLAGS_v18_fix32_threads = -O3 $(V18_32_BEST) -DTHREADS=1
+SRC_v18_fix64          = src/compute_v18_fix64.c
+FLAGS_v18_fix64        = -O3 $(V18_64_BEST)
+SRC_v18_fix64_threads  = src/compute_v18_fix64.c
+FLAGS_v18_fix64_threads = -O3 $(V18_64_BEST) -DTHREADS=1
+
 # v9_* : step 9, step 8's bare blocks on the M4's matrix unit (SME2, doubles)
 #   v9_sme          one thread, 128 lanes (4 groups of 32), blocks of 16
 #   v9_sme_threads  SME on all threads (MANDEL_THREADS), rows on demand
