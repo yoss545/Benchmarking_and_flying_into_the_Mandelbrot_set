@@ -131,8 +131,10 @@ FLAGS_v6_c_nofma_O3  = -O3 -ffp-contract=off
 # v19_* : step 19, the baseline in Blood (blood/compute_v19_blood.blood),
 # built as a static library; src/compute_v19_blood.c connects it to mandel.h.
 # blood = release build, blood_dev = --dev; *_fma: std.f64.fma wherever
-# clang fuses (Blood never fuses on its own).
-BLOOD := $(shell command -v blood 2>/dev/null || echo $(HOME)/.blood/bin/blood)
+# clang fuses (Blood never fuses on its own). Optional: without Blood
+# (looked up on PATH, then in ~/.blood/bin) these variants are left out.
+BLOOD := $(shell command -v blood 2>/dev/null || ls $(HOME)/.blood/bin/blood 2>/dev/null)
+ifneq ($(BLOOD),)
 VARIANTS   += v19_blood v19_blood_fma v19_blood_dev v19_blood_fma_dev
 SRC_v19_blood           = src/compute_v19_blood.c
 FLAGS_v19_blood         = -O3 -DFMA=0
@@ -146,6 +148,7 @@ EXTRA_v19_blood_dev     = build/blood_dev.a
 SRC_v19_blood_fma_dev   = src/compute_v19_blood.c
 FLAGS_v19_blood_fma_dev = -O3 -DFMA=1
 EXTRA_v19_blood_fma_dev = build/blood_dev.a
+endif
 
 # v7_* : step 7, the baseline's iteration loop in hand-written ARM64
 # assembler (src/mandel_loop_v7.S); the rest is C at -O3.
@@ -387,6 +390,9 @@ COMMON_OBJ := build/palette.o build/png_save.o
 V ?= v0_naive
 
 all: $(foreach v,$(VARIANTS),bin/viewer_$(v) bin/bench_$(v) bin/render_$(v) bin/profile_$(v))
+ifeq ($(BLOOD),)
+	@echo "Note: Blood is not installed, so the v19_blood variants were skipped (https://blood-lang.org)."
+endif
 
 build bin results:
 	mkdir -p $@
