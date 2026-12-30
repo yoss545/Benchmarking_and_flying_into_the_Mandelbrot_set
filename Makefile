@@ -128,6 +128,25 @@ FLAGS_v6_c_nofma_O0  = -O0 -ffp-contract=off
 SRC_v6_c_nofma_O3    = src/compute_v0_naive.c
 FLAGS_v6_c_nofma_O3  = -O3 -ffp-contract=off
 
+# v19_* : step 19, the baseline in Blood (blood/compute_v19_blood.blood),
+# built as a static library; src/compute_v19_blood.c connects it to mandel.h.
+# blood = release build, blood_dev = --dev; *_fma: std.f64.fma wherever
+# clang fuses (Blood never fuses on its own).
+BLOOD := $(shell command -v blood 2>/dev/null || echo $(HOME)/.blood/bin/blood)
+VARIANTS   += v19_blood v19_blood_fma v19_blood_dev v19_blood_fma_dev
+SRC_v19_blood           = src/compute_v19_blood.c
+FLAGS_v19_blood         = -O3 -DFMA=0
+EXTRA_v19_blood         = build/blood_release.a
+SRC_v19_blood_fma       = src/compute_v19_blood.c
+FLAGS_v19_blood_fma     = -O3 -DFMA=1
+EXTRA_v19_blood_fma     = build/blood_release.a
+SRC_v19_blood_dev       = src/compute_v19_blood.c
+FLAGS_v19_blood_dev     = -O3 -DFMA=0
+EXTRA_v19_blood_dev     = build/blood_dev.a
+SRC_v19_blood_fma_dev   = src/compute_v19_blood.c
+FLAGS_v19_blood_fma_dev = -O3 -DFMA=1
+EXTRA_v19_blood_fma_dev = build/blood_dev.a
+
 # v7_* : step 7, the baseline's iteration loop in hand-written ARM64
 # assembler (src/mandel_loop_v7.S); the rest is C at -O3.
 # asm1: straight translation; asm2, asm3: hand-tuned (shorter dependency
@@ -349,6 +368,10 @@ build/flags_block_v8: FORCE | build
 	$(call STAMP,$@,$(CC) $(V8_BEST))
 build/mandel_careful_v8.o: src/mandel_careful_v8.S | build
 	$(CC) -c $< -o $@
+
+# step 19: the Blood library, release and dev build
+build/blood_%.a: blood/compute_v19_blood.blood blood/package.blood | build
+	cd blood && $(BLOOD) build mandel --$* --emit staticlib -o $(CURDIR)/$@
 
 # step 7 side tests: instruction latencies and cycles per loop iteration
 bin/latency: tools/latency.c tools/latency.S build/palette.o build/png_save.o | bin

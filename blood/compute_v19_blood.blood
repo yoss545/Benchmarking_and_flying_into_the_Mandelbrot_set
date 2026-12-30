@@ -1,0 +1,88 @@
+// compute_v19_blood.blood - the baseline (src/compute_v0_naive.c) in Blood.
+//
+// A direct translation: one pixel at a time, one thread, f64, the same
+// loop and the same smooth colouring. Built as a static library; the C
+// file src/compute_v19_blood.c gives it the interface of mandel.h, so it
+// links into the same bench / render / viewer front ends as the C code.
+//
+// Like Rust, Blood never fuses a * b + c into one fused multiply-add (C
+// with clang does by default). mandel_fma writes every place where clang
+// fuses (pixel coordinates, escape test, both updates) with std.f64.fma,
+// so it rounds exactly like the C code; mandel_plain does not.
+namespace mandel
+
+// same layout as View in mandel.h
+@repr(C) @derive(Copy)
+pub struct View {
+    w: i32
+    h: i32
+    cx: f64
+    cy: f64
+    scale: f64
+    maxiter: i32
+}
+
+priv const BAILOUT_SQ: f64 = 65536.0
+
+// continuous iteration count: nu = n + 1 - log2(log|z|)
+@inline
+priv fn smooth(n: i32, maxiter: i32, rr: f64) -> f32 {
+    if n >= maxiter { return -1.0 } // inside the set
+    let log_zn = std.f64.ln(rr) * 0.5
+    let nu = n.to_f64() + 1.0 - std.f64.log2(log_zn)
+    if nu < 0.0 { 0.0 } else { nu.to_f32() }
+}
+
+// ---- plain: multiply, round, add, round --------------------------------
+@inline
+priv fn r2(x: f64, y: f64) -> f64 { x * x + y * y }
+
+@export("blood_mandel_plain")
+pub fn mandel_plain(v: View, mut out: [f32]) {
+    let i: u64 = 0
+    for py in 0..v.h {
+        for px in 0..v.w {
+            let x0 = v.cx + (px.to_f64() - v.w.to_f64() * 0.5 + 0.5) * v.scale
+            let y0 = v.cy - (py.to_f64() - v.h.to_f64() * 0.5 + 0.5) * v.scale
+            let x: f64 = 0.0
+            let y: f64 = 0.0
+            let n: i32 = 0
+            while r2(x, y) <= BAILOUT_SQ && n < v.maxiter {
+                let xt = x * x - y * y + x0
+                y = 2.0 * x * y + y0
+                x = xt
+                n += 1
+            }
+            out[i] = smooth(n, v.maxiter, r2(x, y))
+            i += 1
+        }
+    }
+}
+
+// ---- fma: fused wherever clang fuses the C code ------------------------
+@inline
+priv fn r2_fma(x: f64, y: f64) -> f64 { std.f64.fma(x, x, y * y) }
+
+@export("blood_mandel_fma")
+pub fn mandel_fma(v: View, mut out: [f32]) {
+    let i: u64 = 0
+    for py in 0..v.h {
+        for px in 0..v.w {
+            let tx = std.f64.fma(-v.w.to_f64(), 0.5, px.to_f64()) + 0.5
+            let ty = std.f64.fma(-v.h.to_f64(), 0.5, py.to_f64()) + 0.5
+            let x0 = std.f64.fma(tx, v.scale, v.cx)
+            let y0 = std.f64.fma(-ty, v.scale, v.cy)
+            let x: f64 = 0.0
+            let y: f64 = 0.0
+            let n: i32 = 0
+            while r2_fma(x, y) <= BAILOUT_SQ && n < v.maxiter {
+                let xt = std.f64.fma(x, x, -(y * y)) + x0
+                y = std.f64.fma(2.0 * x, y, y0)
+                x = xt
+                n += 1
+            }
+            out[i] = smooth(n, v.maxiter, r2_fma(x, y))
+            i += 1
+        }
+    }
+}
